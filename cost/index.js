@@ -15,7 +15,7 @@ function check(value,label,min=0){
 // conceptual proxy, not a surveyed CPWD plinth area or clear carpet area.
 export function measure(project){
   const q={floors:[],rooms:[],flooring:0,exteriorLength:0,partitionLength:0,
-    wallArea:0,paintableArea:0,claddingArea:0,bands:0,doors:[],windows:[],furniture:[]}
+    wallArea:0,paintableArea:0,claddingArea:0,bands:0,brick:0,timber:0,stone:0,doors:[],windows:[],furniture:[]}
   for(const [floor,f] of project.floors.entries()){
     let sqm=0
     for(const r of f.rooms){
@@ -41,7 +41,7 @@ export function measure(project){
       q.wallArea+=gross*2
       q.paintableArea+=net*2
       if(w.exterior) q.claddingArea+=net
-      for(const side of ['insideFinish','outsideFinish']) if(w[side]==='bands') q.bands+=net
+      for(const side of ['insideFinish','outsideFinish']) if(['bands','brick','timber','stone'].includes(w[side])) q[w[side]]+=net
     }
     if(deductions.size) throw new Error('Opening has no matching wall')
   }
@@ -61,8 +61,19 @@ export function estimate(project,rate,options={}){
   const quantities=measure(project)
   const sqm=quantities.flooring
   const base=money(sqm*rate)
-  const finish=money(quantities.bands*check(bandRate,'band rate'))
   const items=[],unpriced=[],seen=new Set()
+  const finishes=[]
+  let finish=0
+  for(const name of ['bands','brick','timber','stone']){
+    const unit=name==='bands'?bandRate:options[name+'Rate']
+    if(unit!=null) check(unit,name+' rate')
+    const sqm=quantities[name]
+    if(!sqm) continue
+    const amount=unit==null?null:money(sqm*unit)
+    if(amount==null) unpriced.push(name+' finish')
+    else finish+=amount
+    finishes.push({name,sqm,rate:unit??null,amount})
+  }
   let upgrades=0
   for(const item of project.upgrades??[]){
     const {id,name=id,price,quantity=1,includedPrice=0}=item
@@ -79,13 +90,13 @@ export function estimate(project,rate,options={}){
   const range=r=>money((money(sqm*r)+finish+upgrades)*factor)
   const savings=[]
   function offer(id,name,alternative,tradeoff){
-    if(alternative<total) savings.push({id,name,amount:total-alternative,tradeoff})
+    if(!unpriced.length && alternative<total) savings.push({id,name,amount:total-alternative,tradeoff})
   }
-  if(finish) offer('plain','Restore base finish',money((subtotal-finish)*factor),'Removes decorative stripes')
+  if(finish) offer('plain','Restore base finish',money((subtotal-finish)*factor),'Removes decorative wall upgrades')
   for(const item of items) if(item.optional) offer(item.id,item.name,money((subtotal-item.amount)*factor),'Defer optional addition')
-  for(const a of alternatives) if(a.compatible===true && a.tradeoff)
+  for(const a of alternatives) if(a.compatible===true && a.tradeoff && !a.unpriced?.length)
     offer(a.id,a.name,check(a.total,'alternative total',1),a.tradeoff)
-  return {rate,sqm,area:sqm,base,finish,bandRate,upgrades,items,contingency:total-subtotal,
+  return {rate,sqm,area:sqm,base,finish,finishes,bandRate,upgrades,items,contingency:total-subtotal,
     total,low:range(lowRate),high:range(highRate),remaining:budget==null?null:budget-total,
     utilization:budget?100*total/budget:null,costPerSqFt:money(total*.3048**2/sqm),
     quantities,unpriced,savings:savings.sort((a,b)=>b.amount-a.amount),

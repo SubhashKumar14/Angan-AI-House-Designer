@@ -27,7 +27,9 @@ test('Optional incremental upgrade, missing quotes and rejected duplicate',()=>{
   const c=estimate(p,1000,{lowRate:900,highRate:1200})
   assert.deepEqual([c.low,c.total,c.high],[9500,10500,12500])
   assert.deepEqual(c.unpriced,['ev'])
-  assert.equal(c.savings[0].amount,500)
+  assert.deepEqual(c.savings,[])
+  p.upgrades[1].price=0
+  assert.equal(estimate(p,1000).savings[0].amount,500)
   p.upgrades.push({id:'ev',price:1})
   assert.throws(()=>estimate(p,1000),/duplicate/)
 })
@@ -38,4 +40,22 @@ test('Reject invalid prices, ranges and detached openings',()=>{
   assert.throws(()=>estimate(p,1,{lowRate:2}))
   p.floors[0].openings[0].wallId='missing'
   assert.throws(()=>estimate(p,1),/matching wall/)
+})
+
+test('Face-specific quotes deduct openings, preserve zero and suppress incomplete savings',()=>{
+  const p=home(),wall=p.floors[0].walls[0]
+  wall.insideFinish='brick'
+  wall.outsideFinish='timber'
+  const c=estimate(p,1000,{brickRate:50})
+  assert.deepEqual(c.unpriced,['timber finish'])
+  assert.deepEqual(c.savings,[])
+  assert.equal(c.finish,650)
+  const complete=estimate(p,1000,{brickRate:50,timberRate:0})
+  assert.equal(complete.finishes[1].amount,0)
+  assert.deepEqual(complete.unpriced,[])
+  assert.equal(complete.savings[0].amount,650)
+  wall.outsideFinish='stone'
+  const mixed=estimate(p,1000,{brickRate:50,stoneRate:100,contingencyPct:10})
+  assert.equal(mixed.total,13145)
+  assert.throws(()=>estimate(p,1000,{stoneRate:-1}))
 })

@@ -1,4 +1,5 @@
 """Optional production smoke test. Run after npm run build from the repo root."""
+import argparse
 import json
 import os
 import re
@@ -103,6 +104,29 @@ def exercise(page):
     click('[data-saved="0"]')
     page.set_viewport_size(dict(width=390, height=844))
     assert page.evaluate("document.documentElement.scrollWidth") <= 390
+    page.select_option("#finish", "brick")
+    assert "Unpriced" in page.inner_text("#impact")
+    click("#paint")
+    assert "Incomplete estimate" in page.inner_text("#total")
+    click("#cost")
+    assert "Quote needed" in page.inner_text("#result")
+    for rate in ("0", "350"):
+        page.fill("[name=brickRate]", rate)
+        page.press("[name=brickRate]", "Tab")
+        assert "Quote needed" not in page.inner_text("#result")
+        if rate == "0":
+            included = amounts(page.inner_text("#result"))[0]
+            assert "Included" in page.inner_text("#result")
+    quoted = amounts(page.inner_text("#result"))[0]
+    assert quoted > included
+    click("#design")
+    page.select_option("#finish", "plain")
+    assert amounts(page.inner_text("#impact"))[-1] == included
+    click("#save")
+    page.reload()
+    click('[data-saved="0"]')
+    assert amounts(page.inner_text("#total"))[0] == quoted
+    print("Verified brick differential", quoted-included)
     page.route("**/vectors.json", lambda route: route.abort())
     page.reload()
     click("#read")
@@ -113,16 +137,86 @@ def exercise(page):
     print("Browser checks passed", saving, "INR saved,", cost["total"], "INR,", len(pdf), "PDF bytes")
 
 
+def benchmark(page):
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.set_default_timeout(30000)
+    page.goto(f"http://127.0.0.1:{server.server_port}/")
+    page.click("#read")
+    page.fill("[name=budget]", "4000000")
+    page.click("#run")
+    page.click('[data-choice="0"]')
+    report = {"browser": page.context.browser.version, "viewport": page.viewport_size,
+              "sceneMs": [], "heapBytesAfterClose": []}
+    for cycle in range(20):
+        page.evaluate("""() => document.querySelector('#orbit').addEventListener(
+          'click', () => window.sceneStart = performance.now(), {capture:true,once:true})""")
+        page.click("#orbit")
+        page.wait_for_selector("canvas")
+        report["sceneMs"].append(page.evaluate("""() => new Promise(resolve =>
+          requestAnimationFrame(() => requestAnimationFrame(() =>
+            resolve(Math.round(performance.now() - window.sceneStart)))))"""))
+        if cycle == 0:
+            report.update(page.evaluate("""() => {
+              const c=document.querySelector('canvas'), gl=c.getContext('webgl2')
+              if(!gl || gl.isContextLost()) throw Error('No active WebGL2 context')
+              const ext=gl.getExtension('WEBGL_debug_renderer_info')
+              return {renderer:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):'unavailable',
+                buffer:[gl.drawingBufferWidth,gl.drawingBufferHeight]}
+            }"""))
+            page.click("#walk")
+            page.keyboard.down("w")
+            try:
+                report["walk"] = page.evaluate("""() => new Promise((resolve,reject)=>{
+                  let last=performance.now(),start=last
+                  const gaps=[], timeout=setTimeout(()=>reject(Error('Frame timeout')),30000)
+                  function sample(now){
+                    if(document.hidden) return reject(Error('Keep benchmark tab visible'))
+                    if(now>last){gaps.push(now-last); last=now}
+                    if(now-start<5000) return requestAnimationFrame(sample)
+                    clearTimeout(timeout)
+                    gaps.sort((a,b)=>a-b)
+                    const q=p=>+gaps[Math.ceil(gaps.length*p)-1].toFixed(2)
+                    resolve({frames:gaps.length,medianMs:q(.5),p95Ms:q(.95),
+                      callbacksPerSecond:+(1000*gaps.length/(now-start)).toFixed(1)})
+                  }
+                  requestAnimationFrame(sample)
+                })""")
+            finally:
+                page.keyboard.up("w")
+            page.keyboard.press("Escape")
+        page.click("#compare")
+        page.wait_for_selector("canvas", state="detached")
+        report["heapBytesAfterClose"].append(page.evaluate("performance.memory?.usedJSHeapSize ?? null"))
+        if cycle < 19:
+            page.click('[data-choice="0"]')
+    report["errors"] = errors
+    print(json.dumps(report, indent=2))
+    if errors:
+        raise RuntimeError("Browser errors during benchmark")
+
+
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--benchmark", action="store_true", help="Run visible Chrome using default graphics settings")
+    args = parser.parse_args()
     if not Path("dist/index.html").exists():
         raise SystemExit("Run npm run build first")
     with ThreadingHTTPServer(("127.0.0.1", 0), partial(Static, directory="dist")) as server:
         Thread(target=server.serve_forever, daemon=True).start()
         with sync_playwright() as pw:
-            browser = pw.chromium.launch(executable_path=os.getenv("ANGAN_CHROMIUM"),
-                                         args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
+            path = os.getenv("ANGAN_CHROMIUM")
+            if args.benchmark:
+                browser = pw.chromium.launch(headless=False, executable_path=path,
+                                             channel=None if path else "chrome")
+            else:
+                browser = pw.chromium.launch(executable_path=path,
+                    args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
             try:
-                exercise(browser.new_page())
+                if args.benchmark:
+                    benchmark(browser.new_page(viewport={"width": 1920, "height": 1080}))
+                else:
+                    exercise(browser.new_page())
             finally:
                 browser.close()
                 server.shutdown()

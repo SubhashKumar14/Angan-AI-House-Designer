@@ -15,3 +15,9 @@ Run `node --test cost/estimate.test.js`. Pass an A3-validated project and a comp
 [CPWD Plinth Area Rates 2025](https://cpwd.gov.in/Publication/PLINTH_AREA_RATES_2025.pdf#page=13), introduction and table items 1.1.2 and 1.2.2, gives preliminary Annexure I building costs for residential quarters with 3 m floors up to six storeys. RCC framed costs ₹24,410/m² and composite ₹20,750/m². Separate extras apply. The introduction references Delhi's 1 April 2025 index for selected items. These benchmarks cannot establish a turnkey Hyderabad house quotation. Check specification, area basis, services, location, current indices and applicable corrections first.
 
 [Telangana Common Schedule of Rates 2025–26](https://pred.telangana.gov.in/uploads/documents/doc-1772705820315-fe9c6a8d-15e6-492e-820e-1f26b6218216.pdf#page=6) was effective from 1 June 2025. Part III covers building works. Check for superseding schedules and match item units and scope before use. [Telangana Directorate of Economics and Statistics](https://ecostat.telangana.gov.in/prices_building_material.html) describes regional collection of material and wage data. No current contractor quotation was verified. No source rate is silently imported.
+
+## Decorative wall quotes
+
+Enter incremental installed INR/m² in the Costs form. The project saves these as `metadata.pricing.brickRate`, `timberRate` and `stoneRate`. Pass this pricing object as estimate options. Zero explicitly includes a finish in the base. An absent quote for a selected finish marks the estimate incomplete and suppresses saving proposals. Net area is grouped by finish across both sides, then each material charge is rounded once to whole rupees. Each face has one finish. These selections do not imply structural changes.
+
+The v1 price adapter also reuses saved pricing options. A restored snapshot is repriced from its dimensions, selected finishes, options and upgrades. Gable premiums remain excluded.

@@ -1,8 +1,9 @@
 import {esc,money,read} from './views.js'
 export function breakdown(p){
   const c=p.cost,s=c.source
-  return `<h2>${money(c.total)} preliminary total</h2><b>${money(Math.abs(c.remaining))} ${c.remaining<0?'over budget':'remaining'} · ${c.utilization.toFixed(1)}% used</b>
-    <p>${c.area.toFixed(2)} m² room footprint × ${money(c.rate)}/m² = ${money(c.base)}<br>Bands ${money(c.finish)} · Additions ${money(c.upgrades)} · Contingency ${money(c.contingency)}</p>
+  return `<h2>${money(c.total)} ${c.unpriced.length?'priced subtotal':'preliminary total'}</h2><b>${money(Math.abs(c.remaining))} ${c.remaining<0?'over budget':'remaining'} · ${c.utilization.toFixed(1)}% used</b>
+    <p>${c.area.toFixed(2)} m² room footprint × ${money(c.rate)}/m² = ${money(c.base)}<br>Wall upgrades ${money(c.finish)} · Additions ${money(c.upgrades)} · Contingency ${money(c.contingency)}</p>
+    ${c.finishes.map(f=>`<p>${esc(f.name)} · ${f.sqm.toFixed(2)} m² · ${f.rate==null?'Quote needed':f.rate===0?'Included':('₹'+f.rate+'/m² = '+money(f.amount))}</p>`).join('')}
     <p>${c.items.map(i=>esc(i.name)+' '+money(i.amount)).join(' · ')}</p>
     ${c.unpriced.length?'<strong>Incomplete estimate. Unpriced '+esc(c.unpriced.join(', '))+'</strong>':''}
     <p>Scenario range ${money(c.low)} – ${money(c.high)} · ${money(c.costPerSqFt)}/ft²</p>
@@ -22,7 +23,10 @@ export function costs({page,$,msg,p,services,price,choices=[],openAlternative}){
     <label>Source${select('kind',['illustrative','quote','override','government'])}</label>
     <label>Specification${select('quality',['Economy','Standard','Premium'])}</label>
     ${['name','region','date','inclusions'].map(k=>`<label>${k}<input name="${k}" value="${esc(s[k])}"></label>`).join('')}</div>
-    <p>Enter rates for your chosen specification. Labels alone do not change prices. Leave optional bounds blank to use the base rate.</p></form></div>
+    <p>Enter rates for your chosen specification. Labels alone do not change prices. Leave optional bounds blank to use the base rate.</p>
+    <h3>Wall upgrades · additional ₹/m²</h3>
+    <p>Use installed rates above standard finishes. Enter 0 for included finishes. Leave unknown quotes blank.</p>
+    <div class="fields">${['brick','timber','stone'].map(k=>`<label>${k}${num(k+'Rate',opts[k+'Rate'])}</label>`).join('')}</div></form></div>
     <h2>Smart home &amp; sustainability</h2><p>Enter additional costs above the base specification. Blank quotes are excluded from totals.</p>
     <div class="cards">${list.map((item,i)=>{
       const old=p.upgrades.find(o=>o.id===item.id)
@@ -38,16 +42,16 @@ export function costs({page,$,msg,p,services,price,choices=[],openAlternative}){
       candidate.upgrades=structuredClone(p.upgrades)
       candidate.metadata.pricing=structuredClone(options)
       price(candidate,current.rate)
-      if(candidate.cost.total<current.total) alternatives.push(candidate)
+      if(!candidate.cost.unpriced.length && candidate.cost.total<current.total) alternatives.push(candidate)
     }
     alternatives.sort((a,b)=>a.cost.total-b.cost.total)
     const result=$('result')
     result.innerHTML=breakdown(p)+`
       <p>Confirm that your base rate includes standard finishes. Bands add ${money(current.bandRate)}/m² of net selected surface. Add only differences above the included quote.</p>
-      ${choices.length>1?`<h3>Other compatible layouts</h3>
-      <p>Same rate, additions and contingency. Each layout retains its own wall finishes. Savings already include any removed bands. Confirm quantities and local quotes before switching.</p>
+      ${choices.length>1 && !current.unpriced.length?`<h3>Other compatible layouts</h3>
+      <p>Same rate, additions and contingency. Each layout retains its own wall finishes. Savings already include any changes in finishes. Confirm quantities and local quotes before switching.</p>
       ${alternatives.map((x,i)=>`<p><b>${esc(x.name)}</b> · ${x.cost.area.toFixed(2)} m² · ${money(x.cost.total)} · Save ${money(current.total-x.cost.total)} · ${x.cost.remaining<0?money(-x.cost.remaining)+' over budget':'within budget for priced items'}</p>
-        ${openAlternative?`<button data-switch="${i}">Open ${esc(x.name)} as new project</button>`:''}`).join('')||'No cheaper compatible layout at these rates.'}`:''}`
+        ${openAlternative?`<button data-switch="${i}">Open ${esc(x.name)} as new project</button>`:''}`).join('')||'No cheaper fully priced compatible layout at these rates.'}`:''}`
     result.querySelectorAll('[data-switch]').forEach(button=>button.onclick=()=>{
       if(confirm('Open this layout with the same rates and additions? Save your current design first to keep unsaved edits.'))
         openAlternative(alternatives[button.dataset.switch])
@@ -63,9 +67,12 @@ export function costs({page,$,msg,p,services,price,choices=[],openAlternative}){
     }
   }
   function update(){
-    const {rate,lowRate,highRate,contingencyPct,...source}=read($('rates'))
+    const {rate,lowRate,highRate,contingencyPct,brickRate,timberRate,stoneRate,...source}=read($('rates'))
     const next=structuredClone(p)
     next.metadata.pricing={source,contingencyPct:contingencyPct||0,lowRate:Number.isNaN(lowRate)?undefined:lowRate,highRate:Number.isNaN(highRate)?undefined:highRate}
+    for(const [key,value] of Object.entries({brickRate,timberRate,stoneRate,bandRate:opts.bandRate})){
+      if(Number.isFinite(value)) next.metadata.pricing[key]=value
+    }
     next.upgrades=next.upgrades.filter(o=>!list.some(i=>i.id===o.id))
     for(const [i,item] of list.entries())if($('add'+i).checked){
       const v=document.querySelector('[name="unit'+i+'"]').valueAsNumber

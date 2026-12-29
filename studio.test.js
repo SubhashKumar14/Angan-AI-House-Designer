@@ -29,3 +29,14 @@ test('restore accepts v1 geometry and rejects malformed imports before display',
     assert.throws(()=>checkSnapshot(x))
   }
 })
+
+test('v1 price adapter reapplies persisted finish quotes after restoration',()=>{
+  const p=generate(parse('40x60 ft 3BHK house 40 lakh').requirements)[0]
+  p.floors[0].walls[0].insideFinish='brick'
+  p.metadata.pricing={brickRate:350,contingencyPct:5}
+  const restored=JSON.parse(JSON.stringify(p))
+  const c=price(restored,22000).cost
+  assert.deepEqual(c.unpriced,[])
+  assert.equal(c.finish,Math.round(c.quantities.brick*350))
+  assert.equal(c.total,Math.round((c.base+c.finish)*1.05))
+})

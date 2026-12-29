@@ -22,6 +22,14 @@ For queries with relevant candidates report macro precision@3 (grade ≥2 hits d
 
 After npm run build, use a separate Python environment with Playwright installed. Run python -m playwright install chromium, then python scripts/browser.py from the project root. Set ANGAN_CHROMIUM to use a compatible existing Chromium executable instead. No Python dependency is needed to run the app.
 
-The test serves only dist on a temporary loopback port and uses a fresh profile. It checks budget refusal, three choices, wall changes, undo/redo, 3D controls, device deferral, PDF generation, local restore, invalid import rejection, separate imported copies and mobile overflow. Software WebGL checks interaction only. Inspect visual output, print pagination, keyboard navigation and GPU performance separately.
+The test serves only dist on a temporary loopback port and uses a fresh profile. It checks budget refusal, six choices, missing and included finish quotes, net wall charges, wall changes, undo/redo, 3D controls, device deferral, PDF generation, local restore, invalid import rejection, separate imported copies and mobile overflow. Software WebGL checks interaction only. Inspect visual output, print pagination, keyboard navigation and GPU performance separately.
 
 Run node qa/evaluate.js --expanded for the six-template catalogue and local GloVe ranking. This warms the vector table in memory, skips network and JSON parsing during timing and counts matched briefs using semantic scores. Cases requiring clarification stop before ranking. The default run retains three templates and rule ranking for historical comparison. Neither run measures human relevance.
+
+## Optional automated laptop run
+
+After building, with Python Playwright and desktop Chrome installed, run `python scripts/browser.py --benchmark` from the root in Windows. To use Chromium set `$env:ANGAN_CHROMIUM` to its executable path first. Keep the window visible and foreground. Without this option the script runs the headless software smoke suite.
+
+The visible run leaves graphics selection to Chrome. Inspect the reported WebGL renderer before attributing results to a GPU. SwiftShader and llvmpipe indicate software rendering. A hidden renderer leaves hardware attribution unresolved. Record the viewport and actual drawing buffer.
+
+Each of 20 cycles opens the first recommended plan, measures Orbit click to visible canvas plus two animation callbacks, then checks canvas removal on return to Compare. This includes automation overhead and approximates scene readiness. The first cycle holds W for five seconds, possibly reaching a wall. Frame intervals describe browser callbacks during input. Confirm presented FPS separately in a trace. JS heap samples after close may be rounded or absent and include uncollected garbage. They cannot establish GPU memory usage or leak freedom.

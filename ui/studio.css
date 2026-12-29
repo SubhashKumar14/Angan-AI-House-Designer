@@ -19,3 +19,40 @@ figure{padding:1rem;text-align:center}figure svg{height:clamp(330px,54vh,660px)}
 .comparisons .balance{padding:.45rem .75rem;background:#e4edde;color:#204c36;font-weight:600;border-radius:.3rem}
 .comparisons .over{background:#f6ded1;color:#812e12}
 .comparisons h2{overflow-wrap:anywhere}
+.report{max-width:1060px;margin:auto;overflow-wrap:anywhere}
+.report .drawings.with-model{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
+.report figure{display:flex;flex-direction:column;justify-content:center}
+.report img{object-fit:contain;max-height:54vh}
+.report figcaption{margin-top:.45rem}
+.report table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:.92rem}
+.report td,.report th{text-align:left;border-bottom:1px solid #c5cbbf;padding:.45rem}
+.report th{background:#e5eadf;color:#1a3d34}
+.report .folio{display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid #254c42;gap:1em;margin-top:3rem;padding-bottom:.45rem}
+.folio span{text-align:right}
+.finishes i{display:inline-block;width:.9em;height:.9em;border:1px solid #828b83;margin-right:.4em;vertical-align:middle}
+@media screen and (max-width:700px){
+  .report .drawings.with-model{grid-template-columns:1fr}
+  .report table{table-layout:fixed;font-size:.78rem}
+  .report td,.report th{padding:.3rem .14rem}
+}
+@page{size:A4 portrait;margin:14mm 15mm}
+@media print{
+  .report{font:10pt/1.35 Arial,sans-serif;color:#18352f;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  .report h1{font-size:25pt;margin:3mm 0 5mm}
+  .report h2{font-size:17pt;margin:5mm 0 3mm;break-after:avoid}
+  .report .folio{break-before:page;margin-top:0;break-after:avoid}
+  .report .screen-only{display:none}
+  .report figure{background:white;padding:1mm;border-radius:0}
+  .report figure svg,.report img{height:137mm;max-height:none}
+  .report .with-model svg,.report .with-model img{height:126mm}
+  .report .drawings{break-inside:avoid}
+  .report figcaption,.report small{font-size:8pt;letter-spacing:.08em}
+  .report table{font-size:9pt}
+  .report th,.report td{padding:1.25mm 1.6mm}
+  .report .finishes{font-size:8.5pt}
+  .report .finishes td{padding:1mm}
+  .report thead{display:table-header-group}
+  .report tr,footer{break-inside:avoid}
+  .report p{margin:2.5mm 0;orphans:2;widows:2}
+  footer{width:100%;margin:4mm 0 0;font-size:8.5pt;padding-top:3mm}
+}

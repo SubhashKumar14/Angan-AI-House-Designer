@@ -120,7 +120,7 @@ export function mountUI(root,services){
   }
   function compare(){
     const budget=choices[0].project.requirements.budget
-    const lowest=Math.min(...choices.map(c=>c.project.cost.total))
+    const lowest=Math.min(...choices.filter(c=>!c.project.cost.unpriced.length).map(c=>c.project.cost.total))
     const cards=choices.map(({project:x,reasons},i)=>{
       const c=x.cost,delta=c.total-lowest
       const rooms=x.floors[0].rooms
@@ -131,7 +131,7 @@ export function mountUI(root,services){
       return `<article>${plan(x,true)}<h2>${esc(x.name)}</h2>
         <b>${money(c.total)} · ${c.area.toFixed(1)} m²</b>
         <p class="balance ${c.remaining<0?'over':''}">${c.remaining===0?'At budget':money(Math.abs(c.remaining))+(c.remaining<0?' over budget':' under budget')}${c.unpriced.length?' · Incomplete quote':''}</p>
-        <div class="pair">Estimate <b>${choices.length===1?'Only match':delta?money(delta)+' above lowest':'Lowest total'}</b></div>
+        <div class="pair">Estimate <b>${c.unpriced.length?'Quote needed':choices.length===1?'Only match':delta?money(delta)+' above lowest':'Lowest total'}</b></div>
         <div class="pair">Base rate <b>${money(c.rate)}/m²</b></div>
         <div class="pair">Living room <b>${living.toFixed(1)} m²</b></div>
         <div class="pair">Smallest bedroom <b>${smallest.toFixed(1)} m²</b></div>
@@ -141,7 +141,7 @@ export function mountUI(root,services){
         <button class="primary" data-choice="${i}">Open studio →</button> ${dirty(x)?'Unsaved edits':p===x?'Current layout':''}</article>`
     })
     page(`<small>03 / COMPARE</small><h1>Choose a layout</h1>
-      <p>${choices[0].reasons.includes('Semantic similarity')?'Pretrained GloVe · local semantic ranking':'Offline preference rules'} · Preliminary area rates exclude roof and texture premiums.</p>
+      <p>${choices[0].reasons.includes('Semantic similarity')?'Pretrained GloVe · local semantic ranking':'Offline preference rules'} · Gable premiums excluded. Totals use each layout’s own rates. Compare on equal terms in Costs.</p>
       <p>Budget ${money(budget)} · Original recommendation order. Estimates include your edits. Save each home locally to keep changes after leaving.</p>
       <div class="bar"><button id="back">Edit requirements</button><label>Maximum estimate · ₹<input id="max" type="number" min="0" placeholder="Any amount"></label></div>
       <div class="cards comparisons">${cards.join('')}</div>`)
@@ -184,12 +184,50 @@ export function mountUI(root,services){
     }})
   }
   function summary(){
-    page(`<small>06 / PROJECT SUMMARY</small><h1>${esc(p.name)}</h1><div class="bar"><button id="export">Export JSON</button><button id="print">Print / PDF</button></div>
-      <div class="hero"><figure>${plan(p)}</figure><article>${preview?`<img alt="3D view" src="${preview}">`:'Open a 3D view in Studio to include it here.'}
-      <h2>Room schedule</h2>${schedule(p)}</article></div>
-      <h2>Requirements</h2><p>${Object.entries(p.requirements).filter(([,v])=>v!==false&&v!=='').map(([k,v])=>esc(k+' '+v)).join(' · ')}</p>
-      <h2>Wall finishes</h2><p>${p.floors[0].walls.map(w=>esc([w.id,w.inside,w.insideFinish||'plain',w.outside+' '+(w.outsideFinish||'plain')].join(' '))).join(' · ')}</p>
-      ${breakdown(p)}`)
+    const r=p.requirements,f=p.floors[0]
+    const flagNames={parking:'Parking',garden:'Garden',pooja:'Pooja room',office:'Study',balcony:'Balcony',elderly:'Accessibility',ventilation:'Natural ventilation'}
+    const requested=Object.entries(flagNames).filter(([k])=>r[k]).map(([,label])=>label)
+    const rows=[
+      ['Location',r.location||'Unspecified','Property',r.property+' · '+r.floors+' floor'],
+      ['Plot',p.plot.width.toFixed(3)+' × '+p.plot.depth.toFixed(3)+' m','Frontage',p.plot.facing],
+      ['Home width',r.houseWidth?r.houseWidth+' m':'Automatic','Home depth',r.houseDepth?r.houseDepth+' m':'Automatic'],
+      ['Bedrooms',r.bhk,'Bathrooms',r.baths+' · '+r.attached+' attached'],
+      ['Kitchen',r.kitchen,'Style',r.style||'Unspecified'],
+      ['Budget',money(r.budget),'Footprint',p.cost.area.toFixed(2)+' m²']
+    ]
+    const material=(w,side)=>{
+      const color=w[side]
+      const swatch=/^#[0-9a-f]{6}$/i.test(color)?`<i style="background:${color}"></i>`:''
+      return swatch+esc(color)+' · '+esc(w[side+'Finish']||'plain')
+    }
+    const label=text=>`<div class="folio"><small>ANGAN / ${text}</small><span>${esc(p.name)}</span></div>`
+    page(`<div class="report"><small>06 / PROJECT SUMMARY</small><h1>${esc(p.name)}</h1>
+      <div class="bar"><button id="export">Export JSON</button><button id="print">Print / PDF</button></div>
+      <div class="drawings ${preview?'with-model':''}">
+        <figure>${plan(p)}<figcaption>Plan · Blue windows, white doorways</figcaption></figure>
+        ${preview?`<figure><img alt="3D view" src="${preview}"><figcaption>Studio view</figcaption></figure>`:'<p class="screen-only">Open a 3D view in Studio to include it here.</p>'}
+      </div>
+      <h2>Requirements</h2>
+      <table aria-label="Project requirements"><tbody>${rows.map(([k,v,k2,v2])=>`<tr><th>${k}</th><td>${esc(v)}</td><th>${k2}</th><td>${esc(v2)}</td></tr>`).join('')}</tbody></table>
+      <p><b>Requested features</b> · ${requested.join(', ')||'None selected'}<br><b>Preferred materials</b> · ${esc(r.materials||'Unspecified')}</p>
+      <p>Concept only. Confirm site conditions, accessibility, ventilation and all construction details with licensed professionals.</p>
+      ${label('ROOMS &amp; COSTS')}
+      <h2>Room schedule</h2>
+      <table><thead><tr><th>Room</th><th>Width × depth</th><th>Area</th></tr></thead>
+      <tbody>${f.rooms.map(room=>{
+        const dims=[0,1].map(axis=>{
+          const coords=room.polygon.map(point=>point[axis])
+          return (Math.max(...coords)-Math.min(...coords)).toFixed(2)
+        })
+        return `<tr><td>${esc(room.name)}</td><td>${dims.join(' × ')} m</td><td>${area(room.polygon).toFixed(2)} m²</td></tr>`
+      }).join('')}</tbody></table>
+      <div class="estimate">${breakdown(p)}</div>
+      ${label('MATERIALS')}
+      <h2>Wall finishes</h2>
+      <p>For partitions, A and B identify the two faces in Studio. Colour codes remain visible in monochrome prints.</p>
+      <table class="finishes"><thead><tr><th>Wall ID</th><th>Type</th><th>Inside / A</th><th>Outside / B</th></tr></thead>
+      <tbody>${f.walls.map(w=>`<tr><td>${esc(w.id)}</td><td>${w.exterior?'Exterior':'Partition'}</td><td>${material(w,'inside')}</td><td>${material(w,'outside')}</td></tr>`).join('')}</tbody></table>
+      </div>`)
     $('print').onclick=()=>window.print()
     $('export').onclick=()=>{
       const a=document.createElement('a')

@@ -1,3 +1,4 @@
+import {estimate} from '../cost/index.js'
 import {edit} from '../geometry.js'
 import {plan,schedule,esc,money,inputs,read} from './views.js'
 export function studio({page,$,msg,p,change,capture}){
@@ -17,7 +18,7 @@ export function studio({page,$,msg,p,change,capture}){
     <article><h2>Materials</h2><label>Wall face<select id="wall">${floor().walls.map((w,i)=>['inside','outside'].map(side=>`<option value="${i}:${side}">${esc(w.id)} · ${w.exterior?side:esc(w.rooms[side==='inside'?0:1])}</option>`).join('')).join('')}</select></label>
     <label>Wall colour<input id="color" type="color"></label><div class="bar">${['#f5ead6','#cd8766','#70856c','#35494c'].map(c=>`<button aria-label="Colour ${c}" data-color="${c}" style="background:${c}"></button>`).join('')}</div>
     <label>Finish<select id="finish"><option>plain</option><option>bands</option><option>brick</option><option>timber</option><option>stone</option></select></label>
-    <p>Bands add ₹180/m² of net wall face. Brick, timber and stone are visual previews only.</p><div class="bar"><button class="primary" id="paint">Apply</button><button id="reset">Default</button></div></article></div>
+    <p id="impact" role="status"></p><p>Set additional finish rates in Costs. Colour changes alone are free.</p><div class="bar"><button class="primary" id="paint">Apply</button><button id="reset">Default</button></div></article></div>
     <div id="total"></div>`)
   function clear(){
     epoch++
@@ -42,6 +43,7 @@ export function studio({page,$,msg,p,change,capture}){
     if(history){past.push(p);if(past.length>30)past.shift();future.length=0}
     p=next;msg('');refresh()
     if(redraw)draw()
+    return true
   }
   $('undo').onclick=()=>{future.push(p);commit(past.pop(),false)}
   $('redo').onclick=()=>{past.push(p);commit(future.pop(),false)}
@@ -61,6 +63,27 @@ export function studio({page,$,msg,p,change,capture}){
   $('wall').onchange=()=>{
     const [i,s]=selection(),w=floor().walls[i]
     $('color').value=w[s];$('finish').value=w[s+'Finish']||'plain'
+    previewFinish()
+  }
+  $('finish').onchange=previewFinish
+  function previewFinish(){
+    const [i,side]=selection(), finish=$('finish').value
+    const candidate=structuredClone(p)
+    candidate.floors[0].walls[i][side+'Finish']=finish
+    const options=p.metadata.pricing||{}
+    const rate=finish==='plain'?0:finish==='bands'?p.cost.bandRate:options[finish+'Rate']
+    const impact=$('impact')
+    if(rate==null){
+      impact.textContent='Unpriced finish. Enter a quote in Costs after applying.'
+      return
+    }
+    try{
+      const next=estimate(candidate,p.cost.rate,options)
+      const delta=next.total-p.cost.total
+      const change=delta===0?'No change':(delta>0?'+':'−')+money(Math.abs(delta))
+      const status=next.unpriced.length?' · Incomplete estimate':next.remaining<0?' · Over budget':''
+      impact.textContent=money(rate)+'/m² · '+change+' to priced total · '+money(next.total)+status
+    }catch(e){impact.textContent=e.message}
   }
   for(const b of document.querySelectorAll('[data-color]'))b.onclick=()=>$('color').value=b.dataset.color
   function paint(reset){
@@ -68,7 +91,7 @@ export function studio({page,$,msg,p,change,capture}){
     w.defaults??={inside:w.inside,outside:w.outside}
     w[s]=reset?w.defaults[s]:$('color').value
     w[s+'Finish']=reset?'plain':$('finish').value
-    commit(next,true,false)
+    if(!commit(next,true,false))return
     if(viewer){viewer.paint(w.id,s,w[s],w[s+'Finish']);snapshot()}
     else msg('Finish saved to this design. Use Exterior to view colours.')
   }
