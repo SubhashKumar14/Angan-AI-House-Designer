@@ -23,6 +23,7 @@ def exercise(page):
     click("#read")
     page.fill("[name=budget]", "10000")
     click("#run")
+    page.wait_for_function("document.querySelector('#msg').textContent.includes('No compatible')")
     assert "No compatible" in page.inner_text("#msg")
     page.fill("[name=budget]", "4000000")
     click("#run")
@@ -30,7 +31,7 @@ def exercise(page):
     assert "Pretrained GloVe" in page.inner_text("section")
     cards = page.locator(".comparisons article").all_inner_texts()
     print("Compared", len(cards), "designs")
-    assert 3 <= len(cards) <= 6
+    assert len(cards) == 6
     selected = max(range(len(cards)), key=lambda i: int(re.search(r"₹([0-9,]+)", cards[i])[1].replace(",", "")))
     click(f'[data-choice="{selected}"]')
     before = page.inner_text("#total")
