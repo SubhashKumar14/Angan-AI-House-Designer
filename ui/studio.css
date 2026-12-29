@@ -16,3 +16,6 @@ figure{padding:1rem;text-align:center}figure svg{height:clamp(330px,54vh,660px)}
 #stage{height:66vh;overflow:hidden}#stage svg{height:100%}.bar{margin:1rem 0}#total{background:var(--green);padding:1rem;color:white;border-radius:.5rem}#msg:not(:empty){position:sticky;top:0;z-index:1;padding:1rem 4%;background:#f0d9bd;color:#60351e}
 @media(max-width:850px){.work,.hero{grid-template-columns:1fr}.work>div{grid-row:1}.work article{max-height:none}#stage{height:57vh}header span{display:none}nav{gap:.28rem}nav button{padding:.45rem}section{margin:1rem auto}}
 @media print{header,.bar,#msg{display:none}body{background:white}figure svg{height:340px}.hero{grid-template-columns:1fr 1fr}section{width:100%}p,.pair{break-inside:avoid}}
+.comparisons .balance{padding:.45rem .75rem;background:#e4edde;color:#204c36;font-weight:600;border-radius:.3rem}
+.comparisons .over{background:#f6ded1;color:#812e12}
+.comparisons h2{overflow-wrap:anywhere}
