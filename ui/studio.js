@@ -1,0 +1,108 @@
+import {edit} from '../geometry.js'
+import {plan,schedule,esc,money,inputs,read} from './views.js'
+export function studio({page,$,msg,p,change,capture}){
+  let viewer,epoch=0,roof=true
+  const past=[],future=[]
+  const floor=()=>p.floors[0]
+  const objects=()=>[...floor().openings,...floor().furniture]
+  const options=items=>items.map(o=>`<option value="${esc(o.id)}">${esc(o.name||o.type+' · '+o.id)}</option>`).join('')
+  page(`<small>04 / DESIGN STUDIO</small>
+    <div class="bar"><input id="name" aria-label="Project name" value="${esc(p.name)}"><button id="undo">Undo</button><button id="redo">Redo</button>
+    <button id="plan">Floor plan</button><button id="orbit">Exterior</button><button id="walk">Walk</button><button id="roof">Toggle roof</button>
+    <select id="rooms" aria-label="Visit room"><option value="">Visit room…</option>${options(floor().rooms)}</select></div>
+    <div class="work"><article><h2>Layout</h2><select id="item" aria-label="Object">${options(objects())}</select>
+    <form id="edit"></form><p>Metres from the plot origin or along the wall to the opening centre.</p>
+    <details><summary>Room schedule</summary><div id="schedule"></div></details></article>
+    <div><div id="stage"></div><p id="hint"></p></div>
+    <article><h2>Materials</h2><label>Wall face<select id="wall">${floor().walls.map((w,i)=>(w.exterior?['inside','outside']:['inside']).map(side=>`<option value="${i}:${side}">${esc(w.id)} · ${w.exterior?side:'both sides'}</option>`).join('')).join('')}</select></label>
+    <label>Wall colour<input id="color" type="color"></label><div class="bar">${['#f5ead6','#cd8766','#70856c','#35494c'].map(c=>`<button aria-label="Colour ${c}" data-color="${c}" style="background:${c}"></button>`).join('')}</div>
+    <label>Finish<select id="finish"><option>plain</option><option>bands</option></select></label>
+    <p>Bands add ₹180/m² of net wall face.</p><div class="bar"><button class="primary" id="paint">Apply</button><button id="reset">Default</button></div></article></div>
+    <div id="total"></div>`)
+  function clear(){
+    epoch++
+    viewer?.dispose();viewer=null
+    $('stage').replaceChildren()
+  }
+  function draw(){
+    clear()
+    $('stage').innerHTML=plan(p)
+    $('hint').textContent='Blue windows · White doorways · Dimensions in metres'
+  }
+  function refresh(){
+    $('undo').disabled=!past.length;$('redo').disabled=!future.length
+    $('schedule').innerHTML=schedule(p)
+    const c=p.cost
+    $('total').textContent=c.area.toFixed(2)+' m² · '+money(c.total)+' · '+money(Math.abs(c.remaining))+(c.remaining<0?' over budget':' remaining')+(c.unpriced.length?' · Incomplete estimate':'')
+    $('name').value=p.name
+    $('item').onchange();$('wall').onchange()
+  }
+  function commit(next,history=true,redraw=true){
+    try{change(next)}catch(e){msg(e.message);return}
+    if(history){past.push(p);if(past.length>30)past.shift();future.length=0}
+    p=next;msg('');refresh()
+    if(redraw)draw()
+  }
+  $('undo').onclick=()=>{future.push(p);commit(past.pop(),false)}
+  $('redo').onclick=()=>{past.push(p);commit(future.pop(),false)}
+  $('name').onchange=e=>commit({...p,name:e.target.value.trim()||p.name},true,false)
+  $('item').onchange=()=>{
+    const o=objects()[$('item').selectedIndex]
+    const keys=o.wallId?['offset','width']:['x','z','width','depth']
+    $('edit').innerHTML=inputs(Object.fromEntries(keys.map(k=>[k,o[k]])))+'<button>Apply dimensions</button>'
+  }
+  $('edit').onsubmit=e=>{
+    e.preventDefault()
+    const result=edit(p,{id:$('item').value,...read(e.target)})
+    if(result.errors.length)return msg(result.errors.join(' · '))
+    commit(result.project)
+  }
+  const selection=()=> $('wall').value.split(':')
+  $('wall').onchange=()=>{
+    const [i,s]=selection(),w=floor().walls[i]
+    $('color').value=w[s];$('finish').value=w[s+'Finish']||'plain'
+  }
+  for(const b of document.querySelectorAll('[data-color]'))b.onclick=()=>$('color').value=b.dataset.color
+  function paint(reset){
+    const next=structuredClone(p),[i,s]=selection(),w=next.floors[0].walls[i]
+    w.defaults??={inside:w.inside,outside:w.outside}
+    w[s]=reset?w.defaults[s]:$('color').value
+    w[s+'Finish']=reset?'plain':$('finish').value
+    commit(next,true,false)
+    if(viewer){viewer.paint(w.id,s,w[s],w[s+'Finish']);snapshot()}
+    else msg('Finish saved to this design. Use Exterior to view colours.')
+  }
+  $('paint').onclick=()=>paint(false)
+  $('reset').onclick=()=>paint(true)
+  function snapshot(){
+    const canvas=$('stage').querySelector('canvas')
+    if(canvas)capture(canvas.toDataURL('image/jpeg',.8))
+  }
+  async function scene(action){
+    const token=epoch
+    $('hint').textContent='Loading 3D…'
+    try{
+      const {mount}=await import('../view.js')
+      if(token!==epoch)return
+      if(!viewer){
+        clear();roof=true
+        viewer=mount($('stage'),p,(id,side)=>{
+          $('wall').value=floor().walls.findIndex(w=>w.id===id)+':'+side
+          $('wall').onchange()
+        })
+        for(const w of floor().walls)for(const s of ['inside','outside'])
+          if(w[s+'Finish'])viewer.paint(w.id,s,w[s],w[s+'Finish'])
+      }
+      action(viewer)
+      viewer.roof(roof);snapshot()
+      $('hint').textContent='Select a wall to paint · Drag to look · Walk with WASD · R resets · Esc exits'
+    }catch{if(token===epoch||!viewer){draw();msg('3D unavailable. Check WebGL 2 and local resources.')}}
+  }
+  $('plan').onclick=draw
+  $('orbit').onclick=()=>scene(v=>v.orbit())
+  $('walk').onclick=()=>scene(v=>v.walk())
+  $('roof').onclick=()=>scene(v=>v.roof(roof=!roof))
+  $('rooms').onchange=e=>scene(v=>v.guide(e.target.value))
+  refresh();draw()
+  return clear
+}

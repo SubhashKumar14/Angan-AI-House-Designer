@@ -17,3 +17,15 @@ test('sample survives serialisation, price changes and rejection',()=>{
   }
   assert.equal(rank({...r,budget:10000},projects).accepted.length,0)
 })
+
+import {checkSnapshot} from './model.js'
+test('restore accepts v1 geometry and rejects malformed imports before display',()=>{
+  const p=price(generate(parse('40x60 ft 3BHK house 40 lakh parking garden').requirements)[0],22000)
+  checkSnapshot(JSON.parse(JSON.stringify(p)))
+  for(const change of [x=>x.schemaVersion=2,x=>x.assets[0].width='3',x=>x.cost.rate=-1,
+    x=>x.floors[0].walls[0].inside='red',x=>x.floors[0].openings[0].offset=null]){
+    const x=structuredClone(p)
+    change(x)
+    assert.throws(()=>checkSnapshot(x))
+  }
+})
