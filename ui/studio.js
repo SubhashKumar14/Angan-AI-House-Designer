@@ -14,10 +14,10 @@ export function studio({page,$,msg,p,change,capture}){
     <form id="edit"></form><p>Metres from the plot origin or along the wall to the opening centre.</p>
     <details><summary>Room schedule</summary><div id="schedule"></div></details></article>
     <div><div id="stage"></div><p id="hint"></p></div>
-    <article><h2>Materials</h2><label>Wall face<select id="wall">${floor().walls.map((w,i)=>(w.exterior?['inside','outside']:['inside']).map(side=>`<option value="${i}:${side}">${esc(w.id)} · ${w.exterior?side:'both sides'}</option>`).join('')).join('')}</select></label>
+    <article><h2>Materials</h2><label>Wall face<select id="wall">${floor().walls.map((w,i)=>['inside','outside'].map(side=>`<option value="${i}:${side}">${esc(w.id)} · ${w.exterior?side:esc(w.rooms[side==='inside'?0:1])}</option>`).join('')).join('')}</select></label>
     <label>Wall colour<input id="color" type="color"></label><div class="bar">${['#f5ead6','#cd8766','#70856c','#35494c'].map(c=>`<button aria-label="Colour ${c}" data-color="${c}" style="background:${c}"></button>`).join('')}</div>
-    <label>Finish<select id="finish"><option>plain</option><option>bands</option></select></label>
-    <p>Bands add ₹180/m² of net wall face.</p><div class="bar"><button class="primary" id="paint">Apply</button><button id="reset">Default</button></div></article></div>
+    <label>Finish<select id="finish"><option>plain</option><option>bands</option><option>brick</option><option>timber</option><option>stone</option></select></label>
+    <p>Bands add ₹180/m² of net wall face. Brick, timber and stone are visual previews only.</p><div class="bar"><button class="primary" id="paint">Apply</button><button id="reset">Default</button></div></article></div>
     <div id="total"></div>`)
   function clear(){
     epoch++
@@ -95,7 +95,7 @@ export function studio({page,$,msg,p,change,capture}){
       }
       action(viewer)
       viewer.roof(roof);snapshot()
-      $('hint').textContent='Select a wall to paint · Drag to look · Walk with WASD · R resets · Esc exits'
+      $('hint').textContent='Select a wall to paint · Drag to look · Walk with WASD · R resets · Esc exits · Touch: move on left third, look on right'
     }catch{if(token===epoch||!viewer){draw();msg('3D unavailable. Check WebGL 2 and local resources.')}}
   }
   $('plan').onclick=draw

@@ -36,7 +36,7 @@ function connect(f,front,open){
     const [a,b]=w.rooms.map(byId)
     const hall = [a,b].find(r=>r?.type==='hall')
     const other = hall===a?b:a
-    const entry = !b && w.a[1]===front && w.side===0 && ['hall','living'].includes(a.type)
+    const entry = !b && w.a[1]===front && w.side===0 && ['hall','living','foyer'].includes(a.type) && !f.rooms.some(r=>r.type==='foyer' && a.type!=='foyer')
     const door=entry || (b && (a.privateTo===b.id || b.privateTo===a.id || (hall&&!other.privateTo)))
     if(!door && (b || length(w)<1.2 || hall)) continue
     const wide=!!(door && b && hall && (other.type==='living'||(open && other.type==='kitchen')))
@@ -46,6 +46,55 @@ function connect(f,front,open){
       width:mm(width),height:door?2.2:bath?.55:1.25,sill:door?0:bath?1.65:.9,offset:length(w)/2})
   }
   f.relationships=f.openings.filter(o=>o.type==='door').map(o=>f.walls.find(w=>w.id===o.wallId).rooms)
+}
+
+// Transverse circulation: two bands of suites flank a full-width gallery.
+// A front vestibule keeps visitors away from the private rooms in variant 5.
+function gallery(r,v,blocks,front,maxW,maxD){
+  const rows=[[],[]]
+  const lounge={type:'living',name:'Living',id:'living',span:3.2,min:3.2}
+  if(v===5) rows[0].push({type:'foyer',name:'Entry',id:'entry',span:1.5,min:1.5})
+  rows[+(v===5)].push(lounge)
+  const span=i=>rows[i].reduce((n,b)=>n+b.span,0)
+  const kitchen=blocks.find(b=>b.type==='kitchen')
+  rows[+(v===4)].push({...kitchen,span:2.5})
+  for(const b of blocks){
+    if(b===kitchen)continue
+    const i=+(span(0)>span(1))
+    const size={bedroom:2.95,bathroom:1.65,pooja:1.45,office:2.4}[b.type]
+    rows[i].push({...b,span:size})
+  }
+  if(v===5)rows[0].splice(1,0,rows[0].shift())
+  if(!rows[1].length)return
+  const heights=rows.map(row=>Math.max(...row.map(b=>b.min)))
+  const minD=mm(heights[0]+heights[1]+1.35)
+  const minW=Math.max(span(0),span(1))
+  const W=r.houseWidth??Math.min(maxW,mm(Math.max(8.4,minW+.75)))
+  const D=r.houseDepth??Math.min(maxD,mm(minD+1.3))
+  if(!Number.isFinite(W+D)||W<mm(minW)||D<minD||W>maxW||D>maxD)return
+  const x=mm((r.width-W)/2), h=mm(heights[0]+(D-minD)/2)
+  const f={elevation:0,rooms:[],furniture:[]}
+  f.rooms.push({id:'hall',type:'hall',name:'Gallery',polygon:rect(x,front+h,W,1.35)})
+  rows.forEach((row,i)=>{
+    let left=x
+    row.forEach((b,j)=>{
+      const w=mm(b.span+(W-span(i))/row.length)
+      const right=j===row.length-1?mm(x+W):mm(left+w)
+      const top=i?mm(front+h+1.35):front
+      const bottom=i?mm(front+D):mm(front+h)
+      const a=b.bath&&!i?mm(top+1.55):top
+      const z=b.bath&&i?mm(bottom-1.55):bottom
+      const {type,id,name}=b
+      f.rooms.push({type,id,name,polygon:rect(left,a,right-left,z-a)})
+      if(b.bath)f.rooms.push({type:'bathroom',name:'En suite '+id.slice(3),id:'bath'+id.slice(3),
+        privateTo:id,polygon:rect(left,i?z:top,right-left,1.55)})
+      const item={bedroom:'bed',living:'sofa',kitchen:'counter'}[type]
+      if(item)f.furniture.push({id:'item-'+id,type:item,x:mm(left+.56),z:mm((a+z)/2),
+        width:.89,depth:1.85,height:item==='bed'?.5:.85})
+      left=right
+    })
+  })
+  return {f,x,W,D}
 }
 
 function layout(r,variant){
@@ -61,6 +110,11 @@ function layout(r,variant){
   if(r.pooja) blocks.push({type:'pooja',id:'pooja',name:'Pooja',min:1.4})
   if(r.office) blocks.push({type:'office',id:'office',name:'Study',min:2.4})
   if(side) blocks.push({type:'living',id:'living',name:'Living',min:3.6})
+  if(variant>=3){
+    const result=gallery(r,variant,blocks,front,maxW,maxD)
+    if(!result)return
+    return finish(result)
+  }
   // Each suite stays together. Greedy longest-first balances bay depths.
   const bays=[[],[]], sizes=[0,0]
   for(const block of blocks.sort((a,b)=>b.min-a.min)){
@@ -71,7 +125,8 @@ function layout(r,variant){
   if(variant===1) bays.reverse().forEach(b=>b.reverse())
   else if(side) bays.forEach(b=>b.sort((a,b)=>+(b.type==='living')-+(a.type==='living')))
   const minD=mm(Math.max(...sizes)+living)
-  const W=r.houseWidth??Math.min(maxW,[8.7,9.2,9.55][variant])
+  const target=r.houseWidth??Math.min(maxW,[8.7,9.2,9.55][variant])
+  const W=Math.floor(target*500+1e-8)/500
   const D=r.houseDepth??Math.min(maxD,mm(minD+[1,.6,1.4][variant]))
   if(!Number.isFinite(W+D)||W<7.15||W>maxW||D<minD||D>maxD)return
   const x=mm((width-W)/2), w=mm((W-1.35)/2), z=mm(front+(variant===0?living:0))
@@ -96,26 +151,29 @@ function layout(r,variant){
     }
   })
   if(!side) f.furniture.push({id:'sofa',type:'sofa',x:x+.7,z:f.rooms[0].polygon[0][1]+1.55,width:.85,depth:2,height:.8})
-  connect(f,front,r.kitchen==='open')
-  const assets=[]
-  if(parking) assets.push({id:'car',type:'parking',x:1.65,z:2.55,width:2.8,depth:5})
-  if(garden) assets.push({id:'green',type:'garden',x:width-1.6,z:front/2,width:2.6,depth:front-.4})
-  return {schemaVersion:1,id:'home-'+bhk+'-'+variant,name:['Front lounge','Rear retreat','Side salon'][variant],
-    metadata:{variant},requirements:{...r},plot:{width,depth,facing:r.facing},
-    buildable:{polygon:rect((width-maxW)/2,front,maxW,maxD)},
-    features:{property,bhk,baths,attached,kitchen:r.kitchen,parking:!!parking,garden:!!garden,
-      office:!!r.office,pooja:!!r.pooja,balcony:false,floors:1},
-    floors:[f],roof:{type:'flat',polygon:rect(x,front,W,D)},stairs:[],assets,materials:{},cost:{rate:0,total:0},upgrades:[]}
+  return finish({f,x,W,D})
+  function finish({f,x,W,D}){
+    connect(f,front,r.kitchen==='open')
+    const assets=[]
+    if(parking) assets.push({id:'car',type:'parking',x:1.65,z:2.55,width:2.8,depth:5})
+    if(garden) assets.push({id:'green',type:'garden',x:width-1.6,z:front/2,width:2.6,depth:front-.4})
+    return {schemaVersion:1,id:'home-'+bhk+'-'+variant,name:['Front lounge','Rear retreat','Side salon','Kitchen court','Garden gallery','Private foyer'][variant],
+      metadata:{variant,entry:f.relationships.find(edge=>edge.length===1)?.[0]},requirements:{...r},plot:{width,depth,facing:r.facing},
+      buildable:{polygon:rect((width-maxW)/2,front,maxW,maxD)},
+      features:{property,bhk,baths,attached,kitchen:r.kitchen,parking:!!parking,garden:!!garden,
+        office:!!r.office,pooja:!!r.pooja,balcony:false,floors:1},
+      floors:[f],roof:{...(variant>=3&&!unit?{type:'gable',rise:1.1}:{type:'flat'}),polygon:rect(x,front,W,D)},stairs:[],assets,materials:{},cost:{rate:0,total:0},upgrades:[]}
+  }
 }
 
-export function generate(input){
+export function generate(input,{expanded=input?.expanded}={}){
   const r={property:'house',kitchen:'closed',floors:1,attached:0,...input}
   r.baths??=Math.max(1,r.attached)
   if(![1,2,3,4].includes(r.bhk)||![1,2,3,4,5].includes(r.baths)||
     !Number.isInteger(r.attached)||r.attached<0||r.attached>Math.min(r.bhk,r.baths)||
     !Number.isFinite(r.width+r.depth)||r.floors!==1||r.balcony||
     !['house','villa','apartment'].includes(r.property)||(r.property==='apartment'&&(r.parking||r.garden)))return []
-  return [0,1,2].map(i=>layout(r,i)).filter(p=>p&&!validate(p).length)
+  return (expanded?[0,1,2,3,4,5]:[0,1,2]).map(i=>layout(r,i)).filter(p=>p&&!validate(p).length)
 }
 
 export function validate(p){
@@ -124,9 +182,35 @@ export function validate(p){
     const f=p.floors[0], r=p.requirements
     const [x,z,X,Z]=bounds(p.buildable), seen=new Set()
     const check=(ok,message)=>{if(!ok)errors.push(message)}
+    if(p.schemaVersion!==1||p.floors.length!==1||f.elevation!==0||
+      ![f.rooms,f.walls,f.openings,f.furniture,f.relationships,p.assets].every(a=>Array.isArray(a)&&a.length<=256)||
+      f.rooms.length>40||f.rooms.some(room=>room.polygon.length!==4))return ['Invalid floor structure']
+    const rectangle=shape=>{
+      const [a,b,c,d]=bounds(shape)
+      return [a,b,c,d].every(Number.isFinite)&&a<c&&b<d&&
+        JSON.stringify(shape.polygon)===JSON.stringify(rect(a,b,c-a,d-b))
+    }
+    check([r.width,r.depth].every(n=>Number.isFinite(n)&&n>0&&n<=200)&&r.width===p.plot.width&&
+      r.depth===p.plot.depth&&r.floors===1&&!r.balcony&&[1,2,3,4].includes(r.bhk)&&
+      [1,2,3,4,5].includes(r.baths)&&Number.isInteger(r.attached)&&r.attached>=0&&
+      r.attached<=Math.min(r.baths,r.bhk),'Invalid requirements')
+    check(rectangle(p.buildable)&&rectangle(p.roof)&&(p.roof.type==='flat'||
+      (p.roof.type==='gable'&&p.roof.rise===1.1)),'Invalid footprint or roof')
+    for(const key of ['property','bhk','baths','attached','kitchen','floors'])
+      check(p.features[key]===r[key],'Inconsistent '+key)
+    for(const key of ['pooja','office','balcony','parking','garden'])
+      check(p.features[key]===!!r[key],'Inconsistent '+key)
+    for(const key of ['parking','garden'])
+      check(p.assets.filter(a=>a.type===key).length===+!!r[key],'Missing or duplicate '+key)
+    p.assets.forEach((asset,i)=>{
+      const [a,b,c,d]=box(asset)
+      check(['parking','garden'].includes(asset.type)&&[asset.x,asset.z,asset.depth,asset.width].every(Number.isFinite)&&
+        asset.width>0&&asset.depth>0&&a>=0&&b>=0&&c<=r.width&&d<=r.depth&&
+        !overlap(box(asset),bounds(p.roof))&&!p.assets.slice(0,i).some(v=>overlap(box(asset),box(v))),'Invalid exterior asset')
+    })
     check(x>=0&&z>=0&&X<=p.plot.width+.001&&Z<=p.plot.depth+.001,'Invalid boundary')
     for(const item of [...f.rooms,...f.walls,...f.openings,...f.furniture]){
-      check(item.id&&!seen.has(item.id),'Duplicate or missing ID')
+      check(typeof item.id==="string"&&/^[\w.-]{1,100}$/.test(item.id)&&!seen.has(item.id),'Duplicate or missing ID')
       seen.add(item.id)
     }
     for(const [type,count] of Object.entries({bedroom:r.bhk,bathroom:r.baths,kitchen:1,living:1,hall:1,pooja:+!!r.pooja,office:+!!r.office}))
@@ -135,37 +219,50 @@ export function validate(p){
     let area=0
     f.rooms.forEach((room,i)=>{
       const [a,b,c,d]=bounds(room)
-      const min={bedroom:2.85,kitchen:2.35,bathroom:1.5,living:2.85,hall:1.3,pooja:1.35,office:2.35}[room.type]
+      const min={bedroom:2.85,kitchen:2.35,bathroom:1.5,living:2.85,foyer:1.4,hall:1.3,pooja:1.35,office:2.35}[room.type]
       check(JSON.stringify(rect(a,b,c-a,d-b))===JSON.stringify(room.polygon)&&
         a>=x-.001&&b>=z-.001&&c<=X+.001&&d<=Z+.001&&Math.min(c-a,d-b)>=min,'Invalid room: '+room.id)
       check(!f.rooms.slice(0,i).some(other=>overlap(bounds(other),bounds(room))),'Overlapping rooms')
       area+=(c-a)*(d-b)
     })
     const [A,B,C,D]=bounds(p.roof)
+    check(f.rooms.every(room=>{
+      const [a,b,c,d]=bounds(room)
+      return rectangle(room)&&a>=A&&b>=B&&c<=C&&d<=D
+    }),'Rooms outside roof')
     check(Math.abs(area-(C-A)*(D-B))<.001,'Footprint mismatch')
     const expected=segments(f.rooms)
     check(expected.length===f.walls.length,'Wall count mismatch')
-    const reached=new Set(),edges=[]
+    const reached=new Set(),edges=[],links=[]
     for(const w of f.walls){
+      check(['inside','outside'].every(k=>/^#[a-f0-9]{6}$/i.test(w[k])&&
+        [undefined,'plain','bands','stone','brick','timber'].includes(w[k+'Finish'])),'Invalid surface')
       const ref=expected.find(v=>v.id===w.id)
       check(ref&&['a','b','rooms','exterior','height','thickness'].every(k=>JSON.stringify(w[k])===JSON.stringify(ref[k])),'Wall mismatch')
     }
     f.openings.forEach((o,i)=>{
       const w=f.walls.find(w=>w.id===o.wallId)
-      check(w&&o.width>0&&o.height>0&&o.sill>=0&&o.sill+o.height<=w.height&&
+      check(w&&[o.offset,o.width,o.height,o.sill].every(Number.isFinite)&&['door','window'].includes(o.type)&&o.width>0&&o.height>0&&o.sill>=0&&o.sill+o.height<=w.height&&
         Math.min(o.offset,length(w)-o.offset)>=o.width/2+.08,'Invalid opening: '+o.id)
       check(!f.openings.slice(0,i).some(a=>a.wallId===o.wallId&&Math.abs(o.offset-a.offset)<(a.width+o.width)/2),'Overlapping openings')
       if(w&&o.type==='door'){
         check(o.sill===0&&o.height>=2&&o.width>=.85,'Door too small')
+        links.push(w.rooms)
         if(w.exterior) reached.add(w.rooms[0])
         else edges.push(w.rooms)
       }
     })
+    check(reached.size>=1&&JSON.stringify(links)===JSON.stringify(f.relationships),'Invalid door graph')
+    const suites=f.rooms.filter(room=>room.privateTo)
+    check(new Set(suites.map(s=>s.privateTo)).size===r.attached&&suites.every(s=>
+      s.type==='bathroom'&&f.rooms.some(b=>b.id===s.privateTo&&b.type==='bedroom')&&
+      links.filter(pair=>pair.includes(s.id)).length===1&&
+      edges.some(pair=>pair.includes(s.id)&&pair.includes(s.privateTo))),'Invalid private suite')
     for(let i=0;i<f.rooms.length;i++) for(const edge of edges) if(edge.some(id=>reached.has(id))) edge.forEach(id=>reached.add(id))
     check(f.rooms.every(a=>reached.has(a.id)),'Unreachable room')
     f.furniture.forEach((item,i)=>{
       const [a,b,c,d]=box(item)
-      check(item.width>0&&item.depth>0&&item.height>0&&f.rooms.some(room=>{
+      check([item.width,item.depth,item.x,item.z,item.height].every(Number.isFinite)&&item.height<=3&&item.width>0&&item.depth>0&&item.height>0&&f.rooms.some(room=>{
         const [l,t,h,k]=bounds(room)
         return a>=l+.09&&b>=t+.09&&c<=h-.09&&d<=k-.09
       })&&!f.furniture.slice(0,i).some(v=>overlap(box(v),box(item))),'Invalid furniture: '+item.id)

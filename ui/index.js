@@ -1,6 +1,6 @@
 import {checkSnapshot} from '../model.js'
 import './studio.css'
-import { parse,rank } from '../ai.js'
+import { parse,rank,semantic } from '../ai.js'
 import { generate,validate } from '../geometry.js'
 import { plan,esc,money,inputs,read,schedule } from './views.js'
 import { studio } from './studio.js'
@@ -83,7 +83,7 @@ export function mountUI(root,services){
   function review(note=''){
     page(`<small>02 / REQUIREMENTS</small><h1>Check the brief</h1><p>${esc(brief)}</p><p>${esc(note)} · Verify all values, including defaults. Accessibility and ventilation require separate review.</p>
       <form id="req"><div class="fields">${inputs(draft)}</div><button class="primary" id="run">Compare designs →</button></form>`)
-    $('req').onsubmit=e=>{
+    $('req').onsubmit=async e=>{
       e.preventDefault()
       draft=read(e.target)
       const {rate,...r}=draft
@@ -92,18 +92,25 @@ export function mountUI(root,services){
       if(![rate,r.width,r.depth,r.budget].every(n=>n>0)||Math.max(r.width,r.depth)>200)return msg('Enter positive dimensions up to 200 m, a budget and a rate.')
       if(r.floors!==1||r.balcony||r.property==='apartment'&&(r.parking||r.garden))return msg('Only single-storey plans without balconies are supported. Apartment units exclude private gardens and parking.')
       try{
-        const list=generate(r).filter(x=>!validate(x).length).map(x=>price(x,rate))
-        const {accepted,rejected}=rank(r,list)
+        const list=generate(r,{expanded:true}).filter(x=>!validate(x).length).map(x=>price(x,rate))
+        const eligible=rank(r,list)
+        const form=e.target
+        $('run').disabled=true
+        const scores=await semantic(brief,eligible.accepted.map(x=>x.project))
+        if(!form.isConnected)return
+        $('run').disabled=false
+        const {accepted,rejected}=scores.size?rank(r,list,scores):eligible
         if(!accepted.length)return msg(rejected.length?'No compatible home. '+rejected[0].reasons.join(' · ')+'. Lowest estimate '+money(Math.min(...list.map(x=>x.cost.total)))+'. Review optional rooms or budget.':'No valid plan. Check 1–4 bedrooms, 1–5 baths and attached count. Try automatic home dimensions or a larger plot.')
         choices=accepted;p=null;preview=null;compare()
       }catch(err){msg(err.message)}
     }
   }
   function compare(){
-    page(`<small>03 / COMPARE</small><h1>Choose a layout</h1><div class="bar"><button id="back">Edit requirements</button><label>Maximum estimate · ₹<input id="max" type="number" value="${draft.budget}"></label></div>
+    page(`<small>03 / COMPARE</small><h1>Choose a layout</h1>
+      <p>${choices[0].reasons.includes('Semantic similarity')?'Pretrained GloVe · local semantic ranking':'Offline preference rules'} · Preliminary area rates exclude roof and texture premiums.</p><div class="bar"><button id="back">Edit requirements</button><label>Maximum estimate · ₹<input id="max" type="number" value="${draft.budget}"></label></div>
       <div class="cards">${choices.map(({project:x,reasons},i)=>`<article>${plan(x,true)}<h2>${esc(x.name)}</h2>
       <b>${money(x.cost.total)} · ${x.cost.area.toFixed(1)} m²</b>
-      <p>${x.features.bhk} BHK · ${x.features.baths} baths · ${esc(x.features.style||'Style unconfirmed')}</p>
+      <p>${x.features.bhk} BHK · ${x.features.baths} baths · ${x.roof.type==='gable'?'Gabled roof':'Flat roof'}</p>
       <p>${esc(reasons.join(' · '))}</p><button class="primary" data-choice="${i}">Open studio →</button></article>`).join('')}</div>`)
     $('back').onclick=()=>review()
     $('max').oninput=e=>{
@@ -125,7 +132,7 @@ export function mountUI(root,services){
       <div class="hero"><figure>${plan(p)}</figure><article>${preview?`<img alt="3D view" src="${preview}">`:'Open a 3D view in Studio to include it here.'}
       <h2>Room schedule</h2>${schedule(p)}</article></div>
       <h2>Requirements</h2><p>${Object.entries(p.requirements).filter(([,v])=>v!==false&&v!=='').map(([k,v])=>esc(k+' '+v)).join(' · ')}</p>
-      <h2>Wall finishes</h2><p>${p.floors[0].walls.map(w=>esc([w.id,w.inside,w.insideFinish||'plain',w.exterior?w.outside+' '+(w.outsideFinish||'plain'):''].join(' '))).join(' · ')}</p>
+      <h2>Wall finishes</h2><p>${p.floors[0].walls.map(w=>esc([w.id,w.inside,w.insideFinish||'plain',w.outside+' '+(w.outsideFinish||'plain')].join(' '))).join(' · ')}</p>
       ${breakdown(p)}`)
     $('print').onclick=()=>window.print()
     $('export').onclick=()=>{
