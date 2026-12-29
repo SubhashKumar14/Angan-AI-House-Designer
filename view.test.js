@@ -18,3 +18,27 @@ test('passage clears a 40 cm body but windows and jambs block',()=>{
     assert.equal(blocked(parts,1.6*a,1.6*b),true)
   }
 })
+
+import {swatch,gable} from './finishes.js'
+test('four repeatable procedural finishes differ',()=>{
+  const patterns=['brick','timber','stone','bands'].map(kind=>{
+    const pixels=swatch(kind).image.data
+    assert.deepEqual(pixels,swatch(kind).image.data)
+    return pixels
+  })
+  for(const [i,p] of patterns.entries()) for(const q of patterns.slice(i+1))assert.notDeepEqual(p,q)
+})
+test('gable spans footprint with specified rise and mirrored slopes',()=>{
+  const slopes=[]
+  const panel=gable((...args)=>{
+    const mesh={rotation:{}}
+    if(args[6]==='#954c37') slopes.push(mesh)
+    return mesh
+  },{},6,5,3,8,9,1.1)
+  panel.computeBoundingBox()
+  assert.equal(panel.boundingBox.min.x,-4)
+  assert.equal(panel.boundingBox.max.x,4)
+  assert.ok(Math.abs(panel.boundingBox.max.y-1.1)<1e-6)
+  assert.equal(slopes.length,2)
+  assert.equal(slopes[0].rotation.z,-slopes[1].rotation.z)
+})

@@ -1,5 +1,5 @@
 import {readFileSync} from 'node:fs'
-import {parse,rank} from '../ai.js'
+import {parse,rank,semantic} from '../ai.js'
 import {generate,validate} from '../geometry.js'
 import {estimate} from '../cost/index.js'
 
@@ -9,9 +9,9 @@ export const briefs = readFileSync(new URL('./briefs.tsv',import.meta.url),'utf8
     return {id,expected,prompt}
   })
 
-export function evaluate(prompt) {
+export function evaluate(prompt,expanded=false) {
   const {requirements,issues}=parse(prompt)
-  const plans=issues.length?[]:generate(requirements)
+  const plans=issues.length?[]:generate(requirements,{expanded})
   const valid=plans.filter(p=>!validate(p).length)
   for(const project of valid) project.cost=estimate(project,20000)
   const {accepted}=rank(requirements,valid)
@@ -20,15 +20,31 @@ export function evaluate(prompt) {
 }
 
 if(import.meta.main){
-  briefs.forEach(b=>evaluate(b.prompt))
+  const expanded=process.argv.includes('--expanded')
+  const table=expanded?JSON.parse(readFileSync(new URL('../public/vectors.json',import.meta.url),'utf8')):null
+  async function run(prompt){
+    const r=evaluate(prompt,expanded)
+    if(expanded && r.accepted.length){
+      const plans=r.accepted.map(a=>a.project)
+      const scores=await semantic(prompt,plans,async()=>({ok:true,json:async()=>table}))
+      if(scores.size){
+        r.accepted=rank(r.requirements,plans,scores).accepted
+        if(r.accepted.length!==plans.length) throw Error('Ranking changed eligibility')
+        r.semantic=true
+      }
+    }
+    return r
+  }
+  for(const b of briefs) await run(b.prompt)
   const times=[], errors=[]
-  let invalid=0, matches=0
+  let semanticBriefs=0,invalid=0, matches=0
   for(let round=0;round<10;round++) for(const b of briefs){
     const start=performance.now()
-    const result=evaluate(b.prompt)
+    const result=await run(b.prompt)
     times.push(performance.now()-start)
     if(round===0){
       if(result.outcome!==b.expected) errors.push(b.id)
+      if(result.semantic) semanticBriefs++
       invalid+=result.invalid
       matches+=result.accepted.length
     }
@@ -36,7 +52,7 @@ if(import.meta.main){
   times.sort((a,b)=>a-b)
   const quantile=q=>+times[Math.ceil(q*times.length)-1].toFixed(3)
   console.log({node:process.version,platform:process.platform,cases:briefs.length,
-    acceptedPlans:matches,invalidReturned:invalid,mismatches:errors,
+    expanded,semanticBriefs,acceptedPlans:matches,invalidReturned:invalid,mismatches:errors,
     runs:times.length,medianMs:quantile(.5),p95Ms:quantile(.95)})
   if(errors.length||invalid) process.exitCode=1
 }

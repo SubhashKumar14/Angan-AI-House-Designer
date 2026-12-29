@@ -8,7 +8,7 @@ function inventory(dir) {
     if (entry.isDirectory()) {
       return ['.git','dist','node_modules'].includes(entry.name) ? [] : inventory(file)
     }
-    if (entry.name==='package-lock.json' || /\.(md|pdf|png|jpe?g|webp|glb|csv|tsv)$/i.test(file)) return []
+    if (file===join('public','vectors.json') || entry.name==='package-lock.json' || /\.(md|pdf|png|jpe?g|webp|glb|csv|tsv)$/i.test(file)) return []
     return [file]
   })
 }
@@ -21,4 +21,5 @@ for(const [name,version] of Object.entries({...manifest.dependencies,...manifest
   if(pkg.version!==version || pkg.license!=='MIT') throw Error('Review dependency '+name)
 }
 const notices=['three/LICENSE','vite/LICENSE.md'].map(path=>readFileSync('node_modules/'+path,'utf8'))
+notices.push(readFileSync("docs/retrieval.md","utf8"))
 writeFileSync('dist/THIRD-PARTY-NOTICES.txt',notices.join('\n\n'))

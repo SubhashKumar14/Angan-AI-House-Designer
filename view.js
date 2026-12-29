@@ -1,3 +1,4 @@
+import {swatch,gable} from './finishes.js'
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 
@@ -67,10 +68,12 @@ export function mount(container,project,onSelect=()=>{}) {
   const cube=new T.BoxGeometry(), foliage=new T.DodecahedronGeometry(.5)
   const palette=new Map(), faces=new Map(), solids=[], roofGroup=new T.Group()
   scene.add(roofGroup)
-  const stripe = new T.DataTexture(new Uint8Array([190,190,190,255,...Array(7).fill([255,255,255,255]).flat()]),1,8)
-  stripe.wrapT=T.RepeatWrapping
-  stripe.repeat.y=12
-  stripe.needsUpdate=true
+  const textures=new Map(), parts=[], leaves=[], paths=[]
+  function surface(name){
+    if(!['bands','brick','timber','stone'].includes(name))return null
+    if(!textures.has(name))textures.set(name,swatch(name))
+    return textures.get(name)
+  }
   function material(key,color) {
     if(!palette.has(key)) palette.set(key,new T.MeshStandardMaterial({color,roughness:.84}))
     return palette.get(key)
@@ -95,10 +98,11 @@ export function mount(container,project,onSelect=()=>{}) {
   for(const wall of floor.walls) {
     const [inside,outside] = ['inside','outside'].map(side=>{
       const m=material(wall.id+':'+side,wall[side]||ivory)
+      m.map=surface(wall[side+'Finish'])
       faces.set(wall.id+':'+side,m)
       return m
     })
-    const mats=[inside,inside,inside,inside,inside,wall.exterior?outside:inside]
+    const mats=[inside,inside,inside,inside,inside,outside]
     for(const s of sections(wall,floor.openings)){
       const {x,z,angle,w,d,low,high,opening:o}=s, mid=(low+high)/2, height=high-low
       const group=new T.Group()
@@ -107,7 +111,15 @@ export function mount(container,project,onSelect=()=>{}) {
       scene.add(group)
       if(low<1.85 && (!o || o.type!=='door')) solids.push(s)
       if(!o){
-        box(0,mid,0,w,height,d,mats,group).userData.wall=wall
+        // Map by metres along each wall, including across doors and windows.
+        const geom=cube.clone(), uv=geom.attributes.uv
+        const offset=Math.hypot(x-wall.a[0],z-wall.a[1])-w/2
+        for(let i=0;i<uv.count;i++){
+          const u=i>=20?1-uv.getX(i):uv.getX(i)
+          uv.setXY(i,offset+u*w,low+uv.getY(i)*height)
+        }
+        parts.push(geom)
+        box(0,mid,0,w,height,d,mats,group,geom).userData.wall=wall
         continue
       }
       if(o.open) continue
@@ -125,18 +137,62 @@ export function mount(container,project,onSelect=()=>{}) {
         box(0,low,-.04,w+.17,.07,d+.18,stone,group)
       }else{
         box(0,high-.035,0,w,.07,d+.04,oak,group)
+        // Close the entry in elevation views and clear the opening during navigation.
         if(wall.exterior){
-          box(0,high+.23,-.59,w+1,.14,1.52,metal,group)
+          paths.push([x-w/2-.28,x+w/2+.28])
+          const leaf=new T.Group()
+          group.add(leaf)
+          leaves.push(leaf)
+          box(0,mid,0,w-.1,high-.09,.055,oak,leaf)
+          for(let i=1;i<9;i++)box(0,i*high/9,-.032,w-.11,.014,.012,'#603e27',leaf)
+          box(w*.31,1.05,-.07,.038,.49,.055,metal,leaf)
+          for(const sign of [-1,1]){
+            box(sign*(w/2+.085),high/2,-d/2-.045,.17,high,.085,metal,group)
+            box(sign*(w/2+.085),1.62,-d/2-.1,.08,.32,.045,'#ffe2a2',group)
+          }
+          const reach=Math.min(1.52,z)
+          for(let i=-4;i<=4;i++)box(i*.2,high+.14,-reach*.4,.1,.065,reach*.87,oak,group)
+          box(0,high+.23,-reach*.4,w+1,.14,reach,metal,group)
           box(0,-.047,-(z+.02)/2,w+.45,.04,z+.02,stone,group)
         }
       }
     }
   }
-  box(cx,h+.09,cz,w+.6,.18,d+.6,metal,roofGroup)
-  box(cx,h+.21,cz,w+.5,.08,d+.5,ivory,roofGroup)
-  for(const sign of [-1,1]){
-    box(cx,h+.46,cz+sign*d/2,w,.42,.15,ivory,roofGroup)
-    box(cx+sign*w/2,h+.46,cz,.15,.42,d,ivory,roofGroup)
+  if(project.roof.type==='gable'){
+    box(cx,h-.025,cz,w,.05,d,ivory,roofGroup)
+    parts.push(gable(box,roofGroup,cx,cz,h,w,d,project.roof.rise))
+  }else{
+    box(cx,h+.09,cz,w+.6,.18,d+.6,metal,roofGroup)
+    box(cx,h+.21,cz,w+.5,.08,d+.5,ivory,roofGroup)
+    for(const sign of [-1,1]){
+      box(cx,h+.46,cz+sign*d/2,w,.42,.15,ivory,roofGroup)
+      box(cx+sign*w/2,h+.46,cz,.15,.42,d,ivory,roofGroup)
+      box(cx,h+.69,cz+sign*d/2,w+.2,.05,.22,stone,roofGroup)
+      box(cx+sign*w/2,h+.69,cz,.22,.05,d+.2,stone,roofGroup)
+    }
+  }
+  if(project.requirements.property!=='apartment'){
+    for(const edge of [.06,plot.width-.06]){
+      box(edge,.31,plot.depth/2,.12,.74,plot.depth,ivory)
+      box(edge,.71,plot.depth/2,.16,.06,plot.depth,metal)
+    }
+    box(plot.width/2,.31,plot.depth-.06,plot.width,.74,.12,ivory)
+    // Keep gaps for every entry path and parking bay.
+    for(const a of project.assets)if(a.type==='parking')paths.push([a.x-a.width/2-.1,a.x+a.width/2+.1])
+    let edge=0
+    for(const [left,right] of [...paths.sort((a,b)=>a[0]-b[0]),[plot.width,plot.width]]){
+      const span=left-edge, x=(left+edge)/2
+      if(span>.42){
+        box(x,.14,.1,span,.4,.15,ivory)
+        for(let j=0;j<4;j++)box(x,.39+j*.105,.1,span,.067,.07,oak)
+        for(const end of [edge+.09,left-.09]){
+          box(end,.4,.1,.18,.92,.2,metal)
+          box(end,.9,.1,.16,.09,.16,'#ffe2a2')
+        }
+        solids.push({x,z:.1,w:span,d:.2,angle:0})
+      }
+      edge=Math.max(edge,right)
+    }
   }
   for(const a of project.assets??[]){
     if(a.type==='parking'){
@@ -147,6 +203,7 @@ export function mount(container,project,onSelect=()=>{}) {
       const scale=Math.min(a.width,a.depth,2)
       for(let i=-1;i<=1;i++){
         const x=a.x+i*a.width*.32
+        solids.push({x,z:a.z,w:.16,d:.16,angle:0})
         box(x,.55,a.z,.13,1.1,.13,oak)
         box(x,1.45+i*.2,a.z,scale*.76,scale,scale*.76,i?'#50754d':'#759955',scene,foliage)
       }
@@ -157,6 +214,14 @@ export function mount(container,project,onSelect=()=>{}) {
     const bed=type==='bed', sofa=type==='sofa'
     box(x,y*.38,z,w,y*.76,d,sofa?'#517b74':oak)
     box(x,y*.88,z,w,y*.24,d,sofa?'#79a59b':ivory)
+    if(type==='counter'){
+      box(x,y+.01,z-d*.23,w*.66,.025,d*.31,metal)
+      box(x,y+.03,z-d*.23,w*.54,.02,d*.23,stone)
+      box(x-w*.28,y+.15,z-d*.23,.04,.3,.04,metal)
+      box(x-w*.18,y+.3,z-d*.23,w*.25,.04,.04,metal)
+      box(x,y+.025,z+d*.24,w*.78,.04,d*.32,metal)
+      for(const sign of [-1,1])box(x+w*sign*.19,y+.05,z+d*.24,w*.21,.01,d*.1,stone)
+    }
     if(bed||sofa){
       box(x,y,z-d*.44,w,.57,d*.12,sofa?'#517b74':oak)
       for(const sign of [-1,1]) box(x+w*sign*.24,y+.09,z-d*.27,w*.4,.18,d*.23,ivory)
@@ -169,13 +234,16 @@ export function mount(container,project,onSelect=()=>{}) {
   controls.maxDistance=120
   const draw=()=>renderer.render(scene,camera)
   const keys=new Set(), events=new AbortController(), ray=new T.Raycaster()
-  let down, roomId, frame, last, walking=false
+  let stick, look, down, roomId, frame, last, walking=false
   function orbit(){
     keys.clear()
+    stick=look=down=null
     controls.enabled=true
     walking=false
+    leaves.forEach(leaf=>leaf.visible=true)
+    renderer.shadowMap.needsUpdate=true
     camera.fov=42
-    const distance=Math.hypot(w,d)*1.23/Math.min(1,camera.aspect)+1
+    const distance=Math.hypot(w,d)*1.42/Math.min(1,camera.aspect)+1
     camera.position.set(cx-distance*.48,1+distance*.32,cz-distance*.91)
     controls.target.set(cx,1,cz)
     camera.updateProjectionMatrix()
@@ -190,9 +258,15 @@ export function mount(container,project,onSelect=()=>{}) {
       if(blocked(solids,x,z)) continue
       roomId=room.id
       walking=true
+      leaves.forEach(leaf=>leaf.visible=false)
+      renderer.shadowMap.needsUpdate=true
       controls.enabled=false
       camera.position.set(x,1.6,z)
-      camera.rotation.set(-.15,Math.PI,0,'YXZ')
+      // Start facing an exit so visitors can step into circulation.
+      const exit=floor.walls.filter(w=>w.rooms?.includes(room.id))
+        .flatMap(w=>sections(w,floor.openings)).find(s=>s.opening?.type==='door')
+      const yaw=exit?Math.atan2(x-exit.x,z-exit.z):Math.PI
+      camera.rotation.set(-.15,yaw,0,'YXZ')
       camera.fov=73
       camera.updateProjectionMatrix()
       canvas.focus({preventScroll:true})
@@ -203,8 +277,8 @@ export function mount(container,project,onSelect=()=>{}) {
   }
   function step(now){
     frame=null
-    if(!walking||!keys.size) return
-    const f=keys.has('w')-keys.has('s'), r=keys.has('d')-keys.has('a')
+    if(!walking||(!keys.size&&!stick?.active)) return
+    const f=keys.has('w')-keys.has('s')+(stick?.f||0), r=keys.has('d')-keys.has('a')+(stick?.r||0)
     const length=Math.min(.05,(now-last)/1000)*2/Math.max(1,Math.hypot(f,r))
     const a=camera.rotation.y, p=camera.position
     const x=p.x+length*(r*Math.cos(a)-f*Math.sin(a))
@@ -228,20 +302,39 @@ export function mount(container,project,onSelect=()=>{}) {
     }
   })
   listen('keyup',e=>keys.delete(e.key.toLowerCase()))
-  listen('blur',()=>keys.clear())
+  listen('blur',()=>{keys.clear();stick=look=down=null})
   listen('pointerdown',e=>{
     canvas.focus({preventScroll:true})
-    if(walking) canvas.setPointerCapture(e.pointerId)
+    if(walking){
+      canvas.setPointerCapture(e.pointerId)
+      if(e.pointerType==='touch'&&e.offsetX<canvas.clientWidth/3){
+        stick={id:e.pointerId,x:e.clientX,y:e.clientY}
+        return
+      }
+      look={id:e.pointerId,x:e.clientX,y:e.clientY}
+    }
     down=[e.clientX,e.clientY]
   })
   listen('pointermove',e=>{
-    if(!walking||!down||!e.buttons)return
-    camera.rotation.y-=e.movementX*.005
-    camera.rotation.x=clamp(camera.rotation.x-e.movementY*.005,-1.45,1.45)
-    draw()
+    if(!walking)return
+    if(stick?.id===e.pointerId){
+      stick.f=(stick.y-e.clientY)/48
+      stick.r=(e.clientX-stick.x)/48
+      stick.active=Math.hypot(stick.f,stick.r)>.12
+      if(!stick.active)stick.r=stick.f=0
+      if(!frame){last=performance.now();frame=requestAnimationFrame(step)}
+    }else if(look?.id===e.pointerId){
+      camera.rotation.y-=(e.clientX-look.x)*.005
+      camera.rotation.x=clamp(camera.rotation.x-(e.clientY-look.y)*.005,-1.45,1.45)
+      look.x=e.clientX
+      look.y=e.clientY
+      draw()
+    }
   })
-  listen('pointercancel',()=>down=null)
+  listen('pointercancel',()=>stick=look=down=null)
   listen('pointerup',e=>{
+    if(stick?.id===e.pointerId){stick=null;return}
+    look=null
     const start=down
     down=null
     if(!start||Math.hypot(e.clientX-start[0],e.clientY-start[1])>4)return
@@ -249,7 +342,7 @@ export function mount(container,project,onSelect=()=>{}) {
     ray.setFromCamera({x:(e.clientX-b.left)*2/b.width-1,y:1-(e.clientY-b.top)*2/b.height},camera)
     const hit=ray.intersectObjects(scene.children).find(i=>roofGroup.visible||i.object.parent!==roofGroup)
     const wall=hit?.object.userData.wall
-    if(wall) onSelect(wall.id,wall.exterior&&hit.face.materialIndex===5?'outside':'inside')
+    if(wall) onSelect(wall.id,hit.face.materialIndex===5?'outside':'inside')
   })
   const resize=()=>{
     const width=Math.max(container.clientWidth,1),height=Math.max(container.clientHeight,1)
@@ -271,7 +364,7 @@ export function mount(container,project,onSelect=()=>{}) {
       const m=faces.get(id+':'+side)
       if(!m) return false
       m.color.set(color)
-      m.map=finish==='bands'?stripe:null
+      m.map=surface(finish)
       m.needsUpdate=true
       draw()
       return true
@@ -284,7 +377,8 @@ export function mount(container,project,onSelect=()=>{}) {
       sun.shadow.dispose()
       cube.dispose()
       foliage.dispose()
-      stripe.dispose()
+      textures.forEach(t=>t.dispose())
+      parts.forEach(g=>g.dispose())
       palette.forEach(m=>m.dispose())
       renderer.dispose()
       canvas.remove()

@@ -26,8 +26,13 @@ def exercise(page):
     assert "No compatible" in page.inner_text("#msg")
     page.fill("[name=budget]", "4000000")
     click("#run")
-    assert page.locator("[data-choice]").count() == 3
-    click('[data-choice="2"]')
+    page.wait_for_selector("[data-choice]")
+    assert "Pretrained GloVe" in page.inner_text("section")
+    cards = page.locator(".comparisons article").all_inner_texts()
+    print("Compared", len(cards), "designs")
+    assert 3 <= len(cards) <= 6
+    selected = max(range(len(cards)), key=lambda i: int(re.search(r"₹([0-9,]+)", cards[i])[1].replace(",", "")))
+    click(f'[data-choice="{selected}"]')
     before = page.inner_text("#total")
     page.select_option("#wall", page.locator('#wall option[value$=":outside"]').first.get_attribute("value"))
     page.select_option("#finish", "bands")
@@ -66,7 +71,7 @@ def exercise(page):
     assert "revised" in page.input_value("#name")
     assert amounts(page.inner_text("#total"))[0] == alternative
     click("#compare")
-    click('[data-choice="2"]')
+    click(f'[data-choice="{selected}"]')
     assert amounts(page.inner_text("#total"))[0] == original == amounts(after)[0] + 2500
     click("#orbit")
     page.wait_for_selector("canvas")
@@ -97,6 +102,12 @@ def exercise(page):
     click('[data-saved="0"]')
     page.set_viewport_size(dict(width=390, height=844))
     assert page.evaluate("document.documentElement.scrollWidth") <= 390
+    page.route("**/vectors.json", lambda route: route.abort())
+    page.reload()
+    click("#read")
+    click("#run")
+    page.wait_for_selector("[data-choice]")
+    assert "Offline preference rules" in page.inner_text("section")
     assert not errors, errors
     print("Browser checks passed", saving, "INR saved,", cost["total"], "INR,", len(pdf), "PDF bytes")
 

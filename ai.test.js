@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {parse,rank} from './ai.js'
+import {parse,rank,semantic} from './ai.js'
 
 const sample=parse('40x60 east-facing plot in Hyderabad, modern 3BHK independent house within 40 lakh, two attached bathrooms, open kitchen, pooja room, parking, natural ventilation, small garden and elderly parents')
 const r=sample.requirements
@@ -32,4 +32,38 @@ test('hard filters precede preference scoring',()=>{
 test('offline fallback ranks cheaper equivalent first',()=>{
   const cheaper={...p,id:'b',cost:{total:3000000}}
   assert.equal(rank(r,[p,cheaper],null).accepted[0].project.id,'b')
+})
+
+// Synthetic orthogonal vectors test the math independently of model quality.
+const mockVectors=data=>async path=>{
+  assert.equal(path,'/vectors.json')
+  return {ok:true,json:async()=>data}
+}
+const plans=[{...p,id:'1',name:'Front lounge'},{...p,id:'2',name:'Rear retreat'}]
+test('semantic ordering, cosine normalization and hard rejection',async()=>{
+  const load=mockVectors({front:[4,0],rear:[0,2],quiet:[0,3]})
+  const scores=await semantic('Quiet!',plans,load)
+  assert.deepEqual([...scores],[['1',.5],['2',1]])
+  assert.equal(rank(r,plans,scores).accepted[0].project.id,'2')
+  assert.equal(rank({...r,budget:100},plans,scores).accepted.length,0)
+})
+test('unavailable, unknown or incompatible vectors fall back to rules',async()=>{
+  for (const load of [async()=>{throw Error('offline')},async()=>({ok:false}),
+    mockVectors({}),mockVectors({quiet:[1,2],front:[1,2]}),
+    mockVectors({quiet:[1,2],front:[1,2],rear:[1]})]) {
+    const scores=await semantic('quiet',plans,load)
+    assert.equal(scores.size,0)
+    assert.deepEqual(rank(r,plans,scores),rank(r,plans))
+  }
+})
+
+test('bundled GloVe subset differentiates front and rear descriptions',async()=>{
+  const {readFile}=await import('node:fs/promises')
+  const table=JSON.parse(await readFile(new URL('./public/vectors.json',import.meta.url)))
+  assert.equal(Object.keys(table).length,126)
+  assert.ok(Object.values(table).every(v=>v.length===50&&v.every(Number.isFinite)))
+  for(const [text,id] of [['front lounge','1'],['rear retreat','2']]){
+    const scores=await semantic(text,plans,mockVectors(table))
+    assert.equal([...scores].sort((a,b)=>b[1]-a[1])[0][0],id)
+  }
 })

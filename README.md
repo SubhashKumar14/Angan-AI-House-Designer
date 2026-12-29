@@ -7,22 +7,23 @@ A local, conceptual single-storey home planner. Seek licensed architectural, str
 Install Git and Node 24 in your chosen environment. Run these commands in a fresh directory. Keep separate checkouts for Windows and WSL so native dependencies match the operating system.
 
 ```sh
-git clone --branch integration/capstone https://github.com/SubhashKumar14/Angan-AI-House-Designer.git
+git clone --branch feature/studio-v2 https://github.com/SubhashKumar14/Angan-AI-House-Designer.git
 cd Angan-AI-House-Designer
 npm ci
 npm test
 node qa/evaluate.js
+node qa/evaluate.js --expanded
 npm run build
 npm run dev
 ```
 
-Open the printed localhost address in a WebGL 2 browser. First installation requires npm access or a populated cache. No API key, model weights or accounts are required by the app. Keep the server running. Local saves belong to the browser and origin, including port. Export JSON before switching environments.
+Open the printed localhost address in a WebGL 2 browser. First installation requires npm access or a populated cache. The app includes a local GloVe vocabulary. No credentials or model download are needed. Keep the server running. Local saves belong to the browser and origin, including port. Export JSON before switching environments.
 
 ## Demonstration
 
 1. Review the sample or choose an example. Bare dimensions are feet. Check the extracted metres, budget, optional rooms and any conflicts. Zero home dimensions enable automatic sizing.
-2. Compare up to three valid options. If none fit, review the stated constraints and change only requirements you can relax.
-3. Open a studio. Edit opening or furniture dimensions. Try Exterior, Toggle roof, Visit room or Walk. Drag to look, use WASD to move, R to reset and Escape to exit. Select an exterior wall face, choose bands and apply. Interior partitions share one finish. History lasts for the current studio visit.
+2. Compare up to six valid options. If none fit, review the stated constraints and change only requirements you can relax.
+3. Open a studio. Edit opening or furniture dimensions. Try Exterior, Toggle roof, Visit room or Walk. Drag to look, use WASD to move, R to reset and Escape to exit. Select an exterior wall face, choose bands and apply. Paint either partition face independently. Brick, timber and stone are previews without added rates. On touch screens drag the left third to walk and the right side to look. History lasts for the current studio visit.
 4. Check Costs. Enter a comparable rate and supply optional low/high scenarios, contingency, quote details and device costs. A blank device price stays excluded and flagged. Specification labels alone do not change rates.
 5. Save locally. Open a 3D view before Summary to include a snapshot. Print or save as PDF via your browser. Download JSON and import it from the home screen. Save edits before opening a different option.
 
@@ -30,7 +31,7 @@ Open the printed localhost address in a WebGL 2 browser. First installation requ
 
 [Pricing and government references](cost/README.md) · [Regression dataset and study protocol](qa/README.md) · [Version 1 contract](docs/contract.md)
 
-The brief parser and ranking use offline rules. Ranking can accept external similarities. No pretrained inference or independent relevance judgments are included. Check negation, accessibility and ventilation manually. Templates cover 1–4 BHK houses, villas and apartment units. No duplex, balcony, free-form room resizing, sun simulation or independent floor visibility. Facing labels the front. Furniture and collision checks do not establish accessible clearance.
+The parser uses rules. Ranking uses [local GloVe embeddings](docs/retrieval.md) after hard constraints, with automatic fallback to rules. Independent relevance judgments are pending. Check negation, accessibility and ventilation manually. Templates cover 1–4 BHK houses, villas and apartment units. No duplex, balcony, free-form room resizing, sun simulation or independent floor visibility. Facing labels the front. Furniture and collision checks do not establish accessible clearance.
 
 The default ₹22,000/m² and ₹180/m² net striped finish differential are examples. Room centre-line area approximates footprint. Get a local quote before relying on any estimate. Land, approvals, professional fees, exceptional foundations and unpriced additions are excluded.
 

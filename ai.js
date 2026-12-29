@@ -101,3 +101,63 @@ export function rank(r,projects,similarities=new Map()) {
   }
   return {accepted:accepted.sort((a,b)=>b.score-a.score || a.project.cost.total-b.project.cost.total),rejected}
 }
+
+// Static pretrained word vectors. A local vocabulary subset keeps ranking offline.
+// Never embed the original request as part of a candidate's description.
+function describe(project) {
+  const f=project.features
+  const rooms=project.floors[0].rooms
+  const living=rooms.find(room=>room.type==='living')
+  const tags=[project.name,f.property,f.kitchen,...rooms.map(room=>room.type)]
+  for (const key of ['parking','garden','balcony','office','pooja']) if (f[key]) tags.push(key)
+  if (living) {
+    const bounds=room=>room.polygon.map(point=>point[1])
+    const depths=rooms.flatMap(bounds)
+    const near=Math.abs(Math.min(...bounds(living))-Math.min(...depths))<.01
+    const far=Math.abs(Math.max(...bounds(living))-Math.max(...depths))<.01
+    // Context for retrieval, not an acoustic or privacy guarantee.
+    if (near) tags.push('front entrance visitors reception')
+    else if (far) tags.push('rear back private family retreat')
+    else tags.push('side separate salon')
+  }
+  return tags.join(' ')
+}
+
+function vector(text,table) {
+  const tokens=new Set(text.toLowerCase().match(/[a-z]+/g))
+  let sum
+  for (const token of tokens) {
+    if (!Object.hasOwn(table,token)) continue
+    const row=table[token]
+    if (!Array.isArray(row) || !row.length || row.length>2048 || !row.every(Number.isFinite)) return
+    sum ??= new Float64Array(row.length)
+    if (sum.length!==row.length) return
+    for (let i=0;i<sum.length;i++) sum[i]+=row[i]
+  }
+  if (!sum) return
+  const length=Math.hypot(...sum)
+  if (length && Number.isFinite(length)) return sum.map(x=>x/length)
+}
+
+// A missing model or an unrepresentable candidate switches the entire comparison
+// to offline rules so that unrelated score scales are never mixed in one list.
+export async function semantic(text,projects,load=globalThis.fetch) {
+  if (!projects.length || !text?.trim()) return new Map()
+  try {
+    const response=await load('/vectors.json',{signal:AbortSignal.timeout(3000)})
+    if (!response.ok) return new Map()
+    const table=await response.json()
+    const query=vector(text,table)
+    if (!query) return new Map()
+    const scores=new Map()
+    for (const project of projects) {
+      const candidate=vector(describe(project),table)
+      if (candidate?.length!==query.length) return new Map()
+      const cosine=query.reduce((sum,value,i)=>sum+value*candidate[i],0)
+      scores.set(project.id,Math.max(0,Math.min(1,(1+cosine)/2)))
+    }
+    return scores
+  } catch {
+    return new Map()
+  }
+}
