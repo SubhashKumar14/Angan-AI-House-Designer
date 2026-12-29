@@ -17,3 +17,9 @@ For queries with relevant candidates report macro precision@3 (grade ≥2 hits d
 3. Compare dimensions, windows and door locations in plan and scene. Toggle roof, reset camera, check furniture. Paint each side separately. Verify price remains unchanged for colour alone. Verify upgrade delta, undo and redo. Test guided and manual movement, mouse look, a solid wall, an open doorway, Escape and denied pointer lock.
 4. Save, reload, export and import in a separate profile. Compare IDs, room schedule, colour, estimate and preview. Try malformed JSON and an unsupported schema. Verify no previous project is lost. Check print preview, narrow viewport, keyboard focus and offline operation after initial load.
 5. Repeat scene open and close 20 times. Compare settled memory, canvases, event listeners and WebGL contexts before and after. Archive traces and failures with steps, expected and actual results. Report cloud measurements separately.
+
+## Optional browser regression
+
+After npm run build, use a separate Python environment with Playwright installed. Run python -m playwright install chromium, then python scripts/browser.py from the project root. Set ANGAN_CHROMIUM to use a compatible existing Chromium executable instead. No Python dependency is needed to run the app.
+
+The test serves only dist on a temporary loopback port and uses a fresh profile. It checks budget refusal, three choices, wall changes, undo/redo, 3D controls, device deferral, PDF generation, local restore, invalid import rejection, separate imported copies and mobile overflow. Software WebGL checks interaction only. Inspect visual output, print pagination, keyboard navigation and GPU performance separately.

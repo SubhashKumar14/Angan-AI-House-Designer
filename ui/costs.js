@@ -8,9 +8,10 @@ export function breakdown(p){
     <p>Scenario range ${money(c.low)} – ${money(c.high)} · ${money(c.costPerSqFt)}/ft²</p>
     <p>${esc([s.kind,s.name,s.date,s.region,s.quality,s.inclusions].filter(Boolean).join(' · '))}</p>
     <p>Excluded · ${esc(c.exclusions.join(', '))}</p>
-    ${c.savings.map(i=>`<p>${esc(i.name)} · Save ${money(i.amount)} · ${esc(i.tradeoff)}</p>`).join('')}`
+    ${c.savings.length?"<p>Compare each saving separately. Keep required services and accessibility provisions.</p>":""}
+    ${c.savings.filter(i=>["plain","automation","energy","irrigation","switch"].includes(i.id)).map(i=>`<p>${esc(i.name)} · Save ${money(i.amount)} · ${esc(i.tradeoff)}</p>`).join('')}`
 }
-export function costs({page,$,msg,p,services,price,choices}){
+export function costs({page,$,msg,p,services,price,choices=[],openAlternative}){
   const c=p.cost,s=c.source,opts=p.metadata.pricing||{},list=services.advise(p)
   const select=(name,values)=>`<select name="${name}">${values.map(v=>`<option ${s[name]===v?'selected':''}>${v}</option>`).join('')}</select>`
   const num=(k,v)=>`<input name="${k}" type="number" min="0" step="any" value="${esc(v)}">`
@@ -27,6 +28,40 @@ export function costs({page,$,msg,p,services,price,choices}){
       const old=p.upgrades.find(o=>o.id===item.id)
       return `<article><label class="check"><input id="add${i}" type="checkbox" ${old?'checked':''}>${esc(item.name)}</label><p>${esc(item.reason)} · ${esc(item.prerequisites)}</p><label>Additional ₹${num('unit'+i,old?.price)}</label></article>`
     }).join('')}</div>`)
+  function render(){
+    const current=p.cost
+    const options=p.metadata.pricing||{}
+    const alternatives=[]
+    for(const {project} of choices){
+      if(project.id===p.id) continue
+      const candidate=structuredClone(project)
+      candidate.upgrades=structuredClone(p.upgrades)
+      candidate.metadata.pricing=structuredClone(options)
+      price(candidate,current.rate)
+      if(candidate.cost.total<current.total) alternatives.push(candidate)
+    }
+    alternatives.sort((a,b)=>a.cost.total-b.cost.total)
+    const result=$('result')
+    result.innerHTML=breakdown(p)+`
+      <p>Confirm that your base rate includes standard finishes. Bands add ${money(current.bandRate)}/m² of net selected surface. Add only differences above the included quote.</p>
+      ${choices.length>1?`<h3>Other compatible layouts</h3>
+      <p>Same rate, additions and contingency. Each layout retains its own wall finishes. Savings already include any removed bands. Confirm quantities and local quotes before switching.</p>
+      ${alternatives.map((x,i)=>`<p><b>${esc(x.name)}</b> · ${x.cost.area.toFixed(2)} m² · ${money(x.cost.total)} · Save ${money(current.total-x.cost.total)} · ${x.cost.remaining<0?money(-x.cost.remaining)+' over budget':'within budget for priced items'}</p>
+        ${openAlternative?`<button data-switch="${i}">Open ${esc(x.name)} as new project</button>`:''}`).join('')||'No cheaper compatible layout at these rates.'}`:''}`
+    result.querySelectorAll('[data-switch]').forEach(button=>button.onclick=()=>{
+      if(confirm('Open this layout with the same rates and additions? Save your current design first to keep unsaved edits.'))
+        openAlternative(alternatives[button.dataset.switch])
+    })
+    for(const [i,item] of list.entries()){
+      if(!['automation','energy','irrigation','switch'].includes(item.id)) continue
+      const saving=current.savings.find(x=>x.id===item.id)
+      if(!saving) continue
+      const button=document.createElement('button')
+      button.textContent='Defer '+item.name+' · Save '+money(saving.amount)
+      button.onclick=()=>{$('add'+i).checked=false;update()}
+      result.append(button)
+    }
+  }
   function update(){
     const {rate,lowRate,highRate,contingencyPct,...source}=read($('rates'))
     const next=structuredClone(p)
@@ -36,10 +71,10 @@ export function costs({page,$,msg,p,services,price,choices}){
       const v=document.querySelector('[name="unit'+i+'"]').valueAsNumber
       next.upgrades.push({...item,price:Number.isNaN(v)?null:v})
     }
-    try{price(next,rate);Object.assign(p,next);msg('');$('result').innerHTML=breakdown(p)}
+    try{price(next,rate);Object.assign(p,next);msg('');render()}
     catch(e){msg(e.message+' · Last valid estimate retained.')}
   }
-  $('result').innerHTML=breakdown(p)
+  render()
   $('rates').onsubmit=e=>e.preventDefault()
   document.querySelectorAll('section input,section select').forEach(e=>e.onchange=update)
 }

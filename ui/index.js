@@ -1,4 +1,4 @@
-import {checkSnapshot} from '../model.js'
+import {area,checkSnapshot} from '../model.js'
 import './studio.css'
 import { parse,rank } from '../ai.js'
 import { generate,validate } from '../geometry.js'
@@ -22,24 +22,36 @@ export function mountUI(root,services){
     if(!Number.isFinite(x.cost.total))throw Error('Invalid estimate')
     return x
   }
+  const originals=new Map()
+  function dirty(x){
+    return originals.has(x)&&originals.get(x)!==JSON.stringify(x)
+  }
+  function replaceOptions(){
+    if([...originals.keys()].some(dirty)&&!confirm('Discard unsaved changes to these layouts? Cancel to return and save each edited home.'))return false
+    originals.clear()
+    return true
+  }
   function save(){
     try{
       const next=[p,...library.filter(x=>x?.metadata?.localId!==p.metadata.localId)]
       localStorage.setItem(key,JSON.stringify(next))
       library=structuredClone(next)
+      originals.set(p,JSON.stringify(p))
       msg('Saved in this browser.')
     }catch{msg('Storage unavailable. Export JSON from Summary.')}
   }
-  function open(x){
+  function open(x, imported=false){
     try{
       x=structuredClone(x)
       checkSnapshot(x)
       if(x?.schemaVersion!==1||validate(x).length||!Array.isArray(x.assets)||!Array.isArray(x.upgrades)||
         ![x.plot.width,x.plot.depth,x.requirements.budget,x.cost.rate].every(v=>Number.isFinite(v)&&v>0)||
         x.floors.length!==1||x.floors[0].rooms.length>50)throw Error()
-      x.metadata.localId ||= crypto.randomUUID()
+      if(imported || !x.metadata.localId) x.metadata.localId=crypto.randomUUID()
       price(x)
       plan(x)
+      if(!replaceOptions())return
+      originals.set(x,JSON.stringify(x))
       p=x; preview=null;choices=[];draft=null
       design()
     }catch{msg('Invalid project. Choose a version 1 Angan JSON with valid dimensions and rates.')}
@@ -66,7 +78,7 @@ export function mountUI(root,services){
     if(storageError)msg('Cannot read local storage. Use JSON export.')
     $('import').onclick=()=>$('file').click()
     $('file').onchange=async e=>{
-      try{const file=e.target.files[0];if(file.size>2000000)throw Error();open(JSON.parse(await file.text()))}
+      try{const file=e.target.files[0];if(file.size>2000000)throw Error();open(JSON.parse(await file.text()),true)}
       catch{msg('Choose a valid project JSON below 2 MB.')}
     }
     root.querySelectorAll('[data-saved]').forEach(b=>b.onclick=()=>open(library[b.dataset.saved]))
@@ -95,31 +107,75 @@ export function mountUI(root,services){
         const list=generate(r).filter(x=>!validate(x).length).map(x=>price(x,rate))
         const {accepted,rejected}=rank(r,list)
         if(!accepted.length)return msg(rejected.length?'No compatible home. '+rejected[0].reasons.join(' · ')+'. Lowest estimate '+money(Math.min(...list.map(x=>x.cost.total)))+'. Review optional rooms or budget.':'No valid plan. Check 1–4 bedrooms, 1–5 baths and attached count. Try automatic home dimensions or a larger plot.')
+        if(!replaceOptions())return
         choices=accepted;p=null;preview=null;compare()
       }catch(err){msg(err.message)}
     }
   }
   function compare(){
-    page(`<small>03 / COMPARE</small><h1>Choose a layout</h1><div class="bar"><button id="back">Edit requirements</button><label>Maximum estimate · ₹<input id="max" type="number" value="${draft.budget}"></label></div>
-      <div class="cards">${choices.map(({project:x,reasons},i)=>`<article>${plan(x,true)}<h2>${esc(x.name)}</h2>
-      <b>${money(x.cost.total)} · ${x.cost.area.toFixed(1)} m²</b>
-      <p>${x.features.bhk} BHK · ${x.features.baths} baths · ${esc(x.features.style||'Style unconfirmed')}</p>
-      <p>${esc(reasons.join(' · '))}</p><button class="primary" data-choice="${i}">Open studio →</button></article>`).join('')}</div>`)
-    $('back').onclick=()=>review()
+    const budget=choices[0].project.requirements.budget
+    const lowest=Math.min(...choices.map(c=>c.project.cost.total))
+    const cards=choices.map(({project:x,reasons},i)=>{
+      const c=x.cost,delta=c.total-lowest
+      const rooms=x.floors[0].rooms
+      const living=area(rooms.find(r=>r.type==='living').polygon)
+      const smallest=Math.min(...rooms.filter(r=>r.type==='bedroom').map(r=>area(r.polygon)))
+      const missing=reasons.filter(v=>v.startsWith('Unconfirmed'))
+      const explanation=reasons.filter(v=>!v.startsWith('Unconfirmed')&&!v.includes('remaining'))
+      return `<article>${plan(x,true)}<h2>${esc(x.name)}</h2>
+        <b>${money(c.total)} · ${c.area.toFixed(1)} m²</b>
+        <p class="balance ${c.remaining<0?'over':''}">${c.remaining===0?'At budget':money(Math.abs(c.remaining))+(c.remaining<0?' over budget':' under budget')}${c.unpriced.length?' · Incomplete quote':''}</p>
+        <div class="pair">Estimate <b>${choices.length===1?'Only match':delta?money(delta)+' above lowest':'Lowest total'}</b></div>
+        <div class="pair">Base rate <b>${money(c.rate)}/m²</b></div>
+        <div class="pair">Living room <b>${living.toFixed(1)} m²</b></div>
+        <div class="pair">Smallest bedroom <b>${smallest.toFixed(1)} m²</b></div>
+        <p>${x.features.bhk} BHK · ${x.features.baths} baths · ${esc(x.features.kitchen)} kitchen</p>
+        <p>${esc(explanation.join(' · '))}</p>
+        <p>${missing.length?esc(missing.join(' · ').replace('Unconfirmed elderly','Accessibility unconfirmed')):'No unmatched preferences flagged'}</p>
+        <button class="primary" data-choice="${i}">Open studio →</button> ${dirty(x)?'Unsaved edits':p===x?'Current layout':''}</article>`
+    })
+    page(`<small>03 / COMPARE</small><h1>Choose a layout</h1>
+      <p>Budget ${money(budget)} · Original recommendation order. Estimates include your edits. Save each home locally to keep changes after leaving.</p>
+      <div class="bar"><button id="back">Edit requirements</button><label>Maximum estimate · ₹<input id="max" type="number" min="0" placeholder="Any amount"></label></div>
+      <div class="cards comparisons">${cards.join('')}</div>`)
+    $('back').onclick=()=>{
+      draft={...choices[0].project.requirements,rate:choices[0].project.cost.rate}
+      draft.houseWidth??=0;draft.houseDepth??=0
+      review()
+    }
     $('max').oninput=e=>{
       const cards=[...root.querySelectorAll('article')]
       cards.forEach((a,i)=>a.hidden=choices[i].project.cost.total>e.target.valueAsNumber)
       msg(cards.every(a=>a.hidden)?'No estimates below this limit.':'')
     }
     root.querySelectorAll('[data-choice]').forEach(b=>b.onclick=()=>{
-      p=structuredClone(choices[b.dataset.choice].project)
-      p.metadata.localId=crypto.randomUUID();preview=null;design()
+      p=choices[b.dataset.choice].project
+      p.metadata.localId??=crypto.randomUUID()
+      if(!originals.has(p))originals.set(p,JSON.stringify(p))
+      preview=null;design()
     })
   }
   function design(){
-    dispose=studio({page,$,msg,p,change:x=>{p=price(x);preview=null},capture:url=>preview=url})
+    dispose=studio({page,$,msg,p,change:x=>{
+      price(x)
+      const entry=choices.find(c=>c.project===p)
+      if(entry)entry.project=x
+      const original=originals.get(p)
+      originals.delete(p)
+      originals.set(x,original)
+      p=x;preview=null
+    },capture:url=>preview=url})
   }
-  function cost(){costs({page,$,msg,p,services,price,choices})}
+  function cost(){
+    const layouts=choices.filter((c,i)=>choices.findIndex(x=>x.project.id===c.project.id)===i)
+    costs({page,$,msg,p,services,price,choices:layouts,openAlternative:x=>{
+      x.metadata.localId=crypto.randomUUID()
+      x.name+=' · revised'
+      choices.push({...layouts.find(c=>c.project.id===x.id),project:x})
+      originals.set(x,'')
+      p=x;preview=null;design()
+    }})
+  }
   function summary(){
     page(`<small>06 / PROJECT SUMMARY</small><h1>${esc(p.name)}</h1><div class="bar"><button id="export">Export JSON</button><button id="print">Print / PDF</button></div>
       <div class="hero"><figure>${plan(p)}</figure><article>${preview?`<img alt="3D view" src="${preview}">`:'Open a 3D view in Studio to include it here.'}

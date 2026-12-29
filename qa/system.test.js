@@ -1,3 +1,4 @@
+import {checkSnapshot,price} from '../model.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {briefs,evaluate} from './evaluate.js'
@@ -65,4 +66,65 @@ test('corrupt geometry and rejected resize leave source intact',()=>{
   assert.ok(result.errors.length)
   assert.deepEqual(result.project,before)
   assert.deepEqual(p,before)
+})
+
+test('v1 snapshot guard rejects unsupported versions, malformed fields and oversized collections',()=>{
+  const original=evaluate(briefs[8].prompt).accepted[0].project
+  checkSnapshot(original)
+  for(const corrupt of [
+    p=>p.schemaVersion=2,
+    p=>p.cost.rate='20000',
+    p=>p.plot.depth=0,
+    p=>p.floors=[],
+    p=>p.floors[0].rooms[0].polygon.push([0,0]),
+    p=>p.floors[0].walls[0].outside='url(fake)',
+    p=>p.floors[0].openings[0].offset=null,
+    p=>p.floors[0].openings[0].type='unknown',
+    p=>p.floors[0].furniture[0].width=-1,
+    p=>p.floors[0].rooms[0].id='<invalid>',
+    p=>p.upgrades=Array(101).fill({id:'sensor'})
+  ]){
+    const copy=structuredClone(original)
+    corrupt(copy)
+    assert.throws(()=>checkSnapshot(copy),/Invalid v1 snapshot/,String(corrupt))
+  }
+})
+
+test('geometry rejects broken links and malformed coordinates after JSON transport',()=>{
+  const original=evaluate(briefs[8].prompt).accepted[0].project
+  for(const corrupt of [
+    f=>f.rooms[0].polygon[1]=null,
+    f=>f.rooms[0].polygon=[],
+    f=>f.walls[0].b=f.walls[0].a,
+    f=>f.walls[0].id=f.walls[1].id,
+    f=>f.openings[0].wallId='missing',
+    f=>f.openings[0].sill=100,
+    f=>f.openings.push({...f.openings[0],id:'overlap'}),
+    f=>f.furniture[0].x=-100
+  ]){
+    const p=structuredClone(original)
+    corrupt(p.floors[0])
+    assert.ok(validate(JSON.parse(JSON.stringify(p))).length,String(corrupt))
+  }
+})
+
+test('reprice restored wall sides and upgrade deltas without trusting cached totals',()=>{
+  const p=evaluate(briefs[8].prompt).accepted[0].project
+  const floor=p.floors[0]
+  const w=floor.walls.find(w=>w.exterior && floor.openings.some(o=>o.wallId===w.id))
+  const gross=Math.hypot(w.a[0]-w.b[0],w.a[1]-w.b[1])*w.height
+  const voids=floor.openings.filter(o=>o.wallId===w.id).reduce((s,o)=>s+o.width*o.height,0)
+  Object.assign(w,{inside:'#ffeedd',outside:'#113355',outsideFinish:'bands'})
+  p.upgrades=[{id:'switch',quantity:2,price:1500,includedPrice:500}]
+  const rate=21345
+  const expected=Math.round(p.cost.sqm*rate)+Math.round((gross-voids)*180)+2000
+  price(p,rate)
+  assert.equal(p.cost.total,expected)
+  const restored=JSON.parse(JSON.stringify(p))
+  restored.cost.total=1
+  checkSnapshot(restored)
+  assert.deepEqual(validate(restored),[])
+  assert.deepEqual(restored.floors[0].walls.find(a=>a.id===w.id),w)
+  assert.equal(price(restored,restored.cost.rate).cost.total,expected)
+  assert.deepEqual(restored.cost,p.cost)
 })
