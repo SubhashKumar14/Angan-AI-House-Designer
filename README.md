@@ -1,18 +1,37 @@
-# ANGAN AI
+# ANGAN AI · Residential design studio
 
-Concept residential design studio. See docs/contract.md on foundation/architecture for development interfaces.
+A local, conceptual single-storey home planner. Seek licensed architectural, structural and regulatory review before making construction decisions.
 
-## Local demo
-Use Node 24. Run `npm ci`, `npm test`, `npm run dev`. Open the printed URL in a WebGL 2 browser. Run `npm run build` for static output. First installation needs npm access. No API account, model, server database or GPU inference is required.
+## Windows 11 PowerShell or WSL
 
-Edit the sample, press Read requirements, check every field, then Compare designs. Bare plot measurements use feet. Review dimensions use metres. Enter 0 for automatic footprint sizing. Select a proposal and try Exterior, roof visibility, click a wall, choose a finish and paint. Walk uses WASD and drag, R resets and Escape returns to orbit. Save replaces the single local browser slot. Export creates a JSON snapshot. Rebuilding designs discards unsaved edits.
+Install Git and Node 24 in your chosen environment. Run these commands in a fresh directory. Keep separate checkouts for Windows and WSL so native dependencies match the operating system.
 
-## Evaluation boundaries
-Three parameterized single-storey arrangements, not unrestricted synthesis. No duplex or balcony. Facing labels the front and does not simulate sun. Confirm all extracted values, especially conflicts and negation. Ranking uses offline rules unless an external evaluator supplies a similarity map. No weights included. Accessibility, ventilation, structural safety, code compliance and site feasibility remain unverified. Opening and furniture edits check basic geometry, not full maneuvering clearances.
+```sh
+git clone --branch integration/capstone https://github.com/SubhashKumar14/Angan-AI-House-Designer.git
+cd Angan-AI-House-Designer
+npm ci
+npm test
+node qa/evaluate.js
+npm run build
+npm run dev
+```
 
-The demonstration estimate uses summed centreline room area times an editable INR/m² rate plus ₹180/m² of selected gross striped faces. No opening deductions. Both rates are illustrative, not CPWD quotations. No taxes, site costs, permissions, land or independent calibration. B3 owns replacement estimates.
- 
-## Integration
-Use the studio snapshot as a unit. It includes the three specialist modules, framing adjustments and conservative preference labels. B1 owns integration. No need to apply specialist branches a second time. Read docs/contract.md before changes.
+Open the printed localhost address in a WebGL 2 browser. First installation requires npm access or a populated cache. No API key, model weights or accounts are required by the app. Keep the server running. Local saves belong to the browser and origin, including port. Export JSON before switching environments.
 
-13 functional files including .gitignore conservatively. Excludes README, contract and dependency lock. Keep the live Notion ledger current. Three.js and OrbitControls are MIT licensed by the three.js authors. Vite is MIT licensed. Preserve package notices in redistribution. Procedural geometry only. No copied editor, external assets or datasets.
+## Demonstration
+
+1. Review the sample or choose an example. Bare dimensions are feet. Check the extracted metres, budget, optional rooms and any conflicts. Zero home dimensions enable automatic sizing.
+2. Compare up to three valid options. If none fit, review the stated constraints and change only requirements you can relax.
+3. Open a studio. Edit opening or furniture dimensions. Try Exterior, Toggle roof, Visit room or Walk. Drag to look, use WASD to move, R to reset and Escape to exit. Select an exterior wall face, choose bands and apply. Interior partitions share one finish. History lasts for the current studio visit.
+4. Check Costs. Enter a comparable rate and supply optional low/high scenarios, contingency, quote details and device costs. A blank device price stays excluded and flagged. Specification labels alone do not change rates.
+5. Save locally. Open a 3D view before Summary to include a snapshot. Print or save as PDF via your browser. Download JSON and import it from the home screen. Save edits before opening a different option.
+
+## Evidence and boundaries
+
+[Pricing and government references](cost/README.md) · [Regression dataset and study protocol](qa/README.md) · [Version 1 contract](docs/contract.md)
+
+The brief parser and ranking use offline rules. Ranking can accept external similarities. No pretrained inference or independent relevance judgments are included. Check negation, accessibility and ventilation manually. Templates cover 1–4 BHK houses, villas and apartment units. No duplex, balcony, free-form room resizing, sun simulation or independent floor visibility. Facing labels the front. Furniture and collision checks do not establish accessible clearance.
+
+The default ₹22,000/m² and ₹180/m² net striped finish differential are examples. Room centre-line area approximates footprint. Get a local quote before relying on any estimate. Land, approvals, professional fees, exceptional foundations and unpriced additions are excluded.
+
+The build checks a conservative 69-file cap and writes dependency notices to dist/THIRD-PARTY-NOTICES.txt. Distribute it with the build. Three.js including OrbitControls and Vite are MIT licensed. The scene uses procedural assets. No external editor code or architectural dataset is bundled.

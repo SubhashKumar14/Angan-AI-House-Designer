@@ -1,1 +1,16 @@
-{"name":"angan-ai","private":true,"type":"module","scripts":{"dev":"vite","build":"vite build","test":"node --test"},"dependencies":{"three":"0.188.0"},"devDependencies":{"vite":"7.3.8"}}
+{
+  "name": "angan-ai",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && node scripts/release.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "vite": "7.3.8"
+  }
+}
