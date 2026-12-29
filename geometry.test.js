@@ -48,3 +48,37 @@ test('detect overlap, wall duplication, invalid references, blocked circulation'
     assert.ok(validate(p).length)
   }
 })
+
+test('expanded catalogue has 24 distinct zoning patterns across four bedroom counts',()=>{
+  const patterns=new Set()
+  for(const bhk of [1,2,3,4]){
+    const plans=generate({width:14,depth:24,bhk,baths:bhk,attached:bhk},{expanded:true})
+    assert.equal(plans.length,6)
+    for(const p of plans){
+      const f=p.floors[0]
+      assert.deepEqual(validate(structuredClone(p)),[])
+      // Ignore dimensions: compare which rooms share walls and which have entries.
+      patterns.add(JSON.stringify([f.relationships.filter(edge=>edge.length===1),
+        f.walls.filter(w=>!w.exterior).map(w=>[...w.rooms].sort().join('/')).sort()]))
+    }
+  }
+  assert.equal(patterns.size,24)
+})
+test('snapshot validation checks envelope, topology, openings, finishes and site features',()=>{
+  const p=generate(sample,{expanded:true}).at(-1)
+  assert.equal(p.roof.type,'gable')
+  for(const mutate of [
+    a=>a.roof.polygon.forEach(pt=>pt[0]+=1),
+    a=>a.floors[0].relationships.pop(),
+    a=>a.floors[0].openings[0].type='unknown',
+    a=>a.floors[0].walls[0].insideFinish='unknown',
+    a=>a.assets[0].x=-1,
+    a=>a.features.bhk=99,
+    a=>a.floors.push({}),
+    a=>a.floors[0].rooms.find(b=>b.privateTo).privateTo='hall'
+  ]){
+    const copy=structuredClone(p)
+    mutate(copy)
+    assert.ok(validate(copy).length)
+  }
+})
