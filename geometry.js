@@ -6,6 +6,41 @@ const bounds = ({polygon:[a,,c]})=>[...a,...c]
 const overlap = ([x,z,X,Z],[a,b,A,B]) => x<A && z<B && X>a && Z>b
 const box = ({x,z,width:w,depth:d})=>[x-w/2,z-d/2,x+w/2,z+d/2]
 
+// Reserve the full opening plus a 65 cm approach from each wall face.
+// This is a furniture placement heuristic, not a door swing or accessibility test.
+function approaches(f){
+  const zones=[]
+  for(const door of f.openings){
+    if(door.type!=='door')continue
+    const wall=f.walls.find(w=>w.id===door.wallId)
+    if(!wall)continue // wall references are checked separately in validate()
+    const [dx,dz]=wall.b.map((n,i)=>Math.sign(n-wall.a[i]))
+    const span=wall.thickness+1.3
+    zones.push({id:door.id,area:box({x:wall.a[0]+dx*door.offset,z:wall.a[1]+dz*door.offset,
+      width:dx?door.width:span,depth:dz?door.width:span})})
+  }
+  return zones
+}
+
+// Generated templates start with one optional furnishing per furnished room.
+// Try the original position and wall-side alternatives before omitting it.
+function furnish(f){
+  const zones=approaches(f)
+  f.furniture=f.furniture.filter(item=>{
+    const room=f.rooms.find(r=>overlap(bounds(r),box(item)))
+    if(!room)return false
+    const [l,t,r,b]=bounds(room), w=item.width/2+.1, d=item.depth/2+.1
+    for(const x of [item.x,l+w,r-w])for(const z of [item.z,t+d,b-d]){
+      const candidate={...item,x:mm(x),z:mm(z)}
+      if(x<l+w||x>r-w||z<t+d||z>b-d)continue
+      if(zones.some(zone=>overlap(zone.area,box(candidate))))continue
+      Object.assign(item,candidate)
+      return true
+    }
+    return false
+  })
+}
+
 // Node collinear edges at T junctions, then pair opposite half edges.
 function segments(rooms){
   const map = new Map()
@@ -154,6 +189,7 @@ function layout(r,variant){
   return finish({f,x,W,D})
   function finish({f,x,W,D}){
     connect(f,front,r.kitchen==='open')
+    furnish(f)
     const assets=[]
     if(parking) assets.push({id:'car',type:'parking',x:1.65,z:2.55,width:2.8,depth:5})
     if(garden) assets.push({id:'green',type:'garden',x:width-1.6,z:front/2,width:2.6,depth:front-.4})
@@ -260,7 +296,10 @@ export function validate(p){
       edges.some(pair=>pair.includes(s.id)&&pair.includes(s.privateTo))),'Invalid private suite')
     for(let i=0;i<f.rooms.length;i++) for(const edge of edges) if(edge.some(id=>reached.has(id))) edge.forEach(id=>reached.add(id))
     check(f.rooms.every(a=>reached.has(a.id)),'Unreachable room')
+    const zones=approaches(f)
     f.furniture.forEach((item,i)=>{
+      const obstruction=zones.find(zone=>overlap(zone.area,box(item)))
+      if(obstruction)errors.push(item.id+' obstructs doorway '+obstruction.id)
       const [a,b,c,d]=box(item)
       check([item.width,item.depth,item.x,item.z,item.height].every(Number.isFinite)&&item.height<=3&&item.width>0&&item.depth>0&&item.height>0&&f.rooms.some(room=>{
         const [l,t,h,k]=bounds(room)

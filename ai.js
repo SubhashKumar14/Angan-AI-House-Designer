@@ -19,20 +19,27 @@ export function parse(input) {
   const plot = read('plot sizes', /(-?\d+(?:\.\d+)?)\s*(ft|feet|m|metres?|meters?|')?\s*(?:x|×|by|\*)\s*(-?\d+(?:\.\d+)?)\s*(ft|feet|metres?|meters?|m\b|')?/g,'0,0',
     ([,w,u,d,v])=>[+w*((u||v)?.startsWith('m')?1:.3048),+d*((v||u)?.startsWith('m')?1:.3048)].join(','))
   const [width,depth] = plot.split(',').map(Number)
-  const budget = read('budgets', /(-?\d+(?:\.\d+)?)\s*(lakhs?|lacs?|crores?|cr|l|rupees?|inr|rs)\b|(?:₹|inr\b|rs\.?|rupees?\b|budget(?: of)?[: ]*)\s*(-?\d+(?:\.\d+)?)\s*(lakhs?|lacs?|crores?|cr|l)?\b|\b(\d{5,})\b/g,0,
+  // Bare six-digit values may be Indian PIN codes. Require a money marker for these.
+  const budget = read('budgets', /(-?\d+(?:\.\d+)?)\s*(lakhs?|lacs?|crores?|cr|l|rupees?|inr|rs)\b|(?:₹|inr\b|rs\.?|rupees?\b|budget(?: of)?[: ]*)\s*(-?\d+(?:\.\d+)?)\s*(lakhs?|lacs?|crores?|cr|l)?\b|\b(\d{7,})\b/g,0,
     ([,value,unit,prefixed,suffix,bare]) => {
       unit ||= suffix
       return Math.round(Number(value??prefixed??bare)*(unit?.startsWith('l')?1e5:unit?.startsWith('c')?1e7:1))
     })
   const count = (name,re,def=0)=>read(name,re,def,m=>Number(m[1]))
   const bhk = count('bedroom counts',/\b(\d+)[ -]*(?:b\s*h\s*k|bed(?:rooms?|s)?)\b/g)
-  const attached = count('attached bathroom counts',/\b(\d+)\s+(?:attached|en suite)\b/g,/\b(attached bath|en suite)/.test(text)?1:0)
-  const baths = count('bathroom counts',/\b(\d+)\s*(?:bath(?:room)?s?|toilets?)\b/g,Math.max(1,attached))
-  const floors = count('floor counts',/\b(\d+)[ -]*(?:floors?|stor(?:ey|ie|y)s?)\b/g,/duplex/.test(text)?2:1)
+  const attached = count('attached bathroom counts',/\b(\d+)\s+(?:attached|en ?suite)\b/g,
+    /\b(?:no|without) (?:an? )?(?:attached|en ?suite)/.test(text)?0:
+    /\b(?:attached (?:bath|toilet|washroom)|en ?suite)/.test(text)?1:0)
+  const common = count('common bathroom counts',/\b(\d+)\s+(?:common|shared|guest)\s+(?:bath(?:room)?s?|washrooms?|toilets?)\b/g,
+    /\b(?:no|without) (?:a )?(?:common|shared|guest)/.test(text)?0:
+    /\b(?:common|shared|guest) (?:bath|toilet|washroom)/.test(text)?1:0)
+  const baths = count('bathroom counts',/\b(\d+)\s*(?:total )?(?:bath(?:room)?s?|washrooms?|toilets?)\b/g,Math.max(1,attached+common))
+  const floors = read('floor counts',/\b(?:g|ground)\s*(?:\+|plus)\s*(\d+)\b|\b(\d+)[ -]*(?:floors?|stor(?:ey|ie|y)s?)\b|\bduplex\b/g,1,
+    m=>m[1]!=null?1+Number(m[1]):Number(m[2]??2))
   if (!(width>0 && depth>0)) issues.push('Supply positive plot dimensions.')
   if (!(budget>0)) issues.push('Supply a positive INR budget.')
   if (!(bhk>=1 && bhk<=4)) issues.push('Choose 1–4 bedrooms.')
-  if (baths<1 || attached>baths || attached>bhk) issues.push('Check bathroom counts.')
+  if (baths<1 || attached+common>baths || attached>bhk) issues.push('Check bathroom counts.')
   if (floors!==1) issues.push('Only single-storey layouts are available.')
   const requirements = {
     width,depth,budget,bhk,baths,attached,floors,
@@ -42,9 +49,22 @@ export function parse(input) {
     style:read('styles',/\b(modern|traditional|contemporary|minimalist|colonial|rustic)\b/g,''),
     materials:[...text.matchAll(/\b(brick|wood|timber|marble|granite|concrete|stone|steel)\b/g)].map(m=>m[0]).join(', ')
   }
-  for (const [key,aliases] of Object.entries(words)) {
-    requirements[key]=read(key,new RegExp('\\b(?:(no|without) (?:a )?)?(?:'+aliases+')\\b','g'),false,m=>!m[1])
+  // Extend negation over coordinated amenities, but stop at a new clause.
+  const mentions=new Map()
+  const feature=new RegExp('\\b(?:'+Object.values(words).join('|')+')\\b','g')
+  const modifier='(?:(?:a|an|any|small|private|car|covered|natural|home)\\s+)*'
+  const negate=new RegExp('\\b(?:no|without|neither|do not need|don[’\']t (?:want|need))\\s+'+modifier+'$')
+  const join=new RegExp('^\\s*(?:room\\s*)?,?\\s*(?:and|or|nor|&)\\s*'+modifier+'$')
+  let end=0,negative=false
+  for (const match of text.matchAll(feature)) {
+    const gap=text.slice(end,match.index)
+    negative=negate.test(gap) || (negative && join.test(gap))
+    end=match.index+match[0].length
+    const key=Object.keys(words).find(k=>new RegExp('^(?:'+words[k]+')$').test(match[0]))
+    if(mentions.has(key) && mentions.get(key)===negative) issues.push('Resolve conflicting '+key+'.')
+    mentions.set(key,!negative)
   }
+  for(const key of Object.keys(words)) requirements[key]=mentions.get(key)??false
   return {requirements,issues,method:'Offline rules'}
 }
 

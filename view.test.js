@@ -42,3 +42,47 @@ test('gable spans footprint with specified rise and mirrored slopes',()=>{
   assert.equal(slopes.length,2)
   assert.equal(slopes[0].rotation.z,-slopes[1].rotation.z)
 })
+
+import * as T from 'three'
+import {batchDetails,compactWall} from './view.js'
+
+test('instancing preserves transformed picks, shadows and independently hidden groups',()=>{
+  const scene=new T.Scene(), roof=new T.Group(), frame=new T.Group()
+  scene.add(roof,frame)
+  frame.rotation.y=Math.PI/2
+  roof.position.y=4
+  const box=new T.BoxGeometry(), material=new T.MeshBasicMaterial()
+  const pane=new T.MeshBasicMaterial({transparent:true})
+  for(const root of [frame,roof])for(const x of [1,3]){
+    const item=new T.Mesh(box,material)
+    item.castShadow=true
+    item.position.x=x
+    root.add(item)
+  }
+  const window=new T.Mesh(box,pane)
+  const wall=new T.Mesh(box,material)
+  wall.userData.wall={id:'independent'}
+  scene.add(window,wall)
+  const batches=batchDetails(scene,new Set([roof]))
+  scene.updateMatrixWorld(true)
+  assert.equal(batches.length,2)
+  assert.equal(window.parent,scene)
+  assert.equal(wall.parent,scene)
+  assert.equal(roof.children[0].count,2)
+  assert.ok(batches.every(b=>b.castShadow))
+  const ray=new T.Raycaster(new T.Vector3(0,2,-3),new T.Vector3(0,-1,0))
+  assert.equal(ray.intersectObjects(batches)[0].instanceId,1)
+  const overhead=new T.Raycaster(new T.Vector3(3,8,0),new T.Vector3(0,-1,0))
+  assert.equal(overhead.intersectObjects(batches)[0].distance,3.5)
+})
+
+test('two wall draws retain original inside and outside picks',()=>{
+  const box=new T.BoxGeometry()
+  compactWall(box)
+  assert.equal(box.groups.length,2)
+  const mesh=new T.Mesh(box,Array(6).fill(new T.MeshBasicMaterial()))
+  for(const z of [-2,2]){
+    const ray=new T.Raycaster(new T.Vector3(0,0,z),new T.Vector3(0,0,-Math.sign(z)))
+    assert.equal(ray.intersectObject(mesh)[0].face.materialIndex,z<0?5:0)
+  }
+})

@@ -39,7 +39,45 @@ export function blocked(solids,x,z) {
   })
 }
 
-export function mount(container,project,onSelect=()=>{}) {
+// Keep visibility switches (roof, door leaves) as independent batch roots.
+// Transparent panes need individual sorting. Painted walls retain their IDs.
+export function batchDetails(scene,switches) {
+  scene.updateMatrixWorld(true)
+  const groups=new Map(), batches=[]
+  scene.traverse(mesh=>{
+    if(!mesh.isMesh||mesh.isInstancedMesh||mesh.userData.wall||
+       Array.isArray(mesh.material)||mesh.material.transparent)return
+    let root=mesh.parent
+    while(root!==scene&&!switches.has(root))root=root.parent
+    const key=[root.id,mesh.geometry.id,mesh.material.id,mesh.castShadow,mesh.receiveShadow].join('/')
+    if(!groups.has(key))groups.set(key,{root,items:[]})
+    groups.get(key).items.push(mesh)
+  })
+  for(const {root,items} of groups.values()){
+    if(items.length<2)continue
+    const first=items[0], inverse=root.matrixWorld.clone().invert()
+    const batch=new T.InstancedMesh(first.geometry,first.material,items.length)
+    batch.castShadow=first.castShadow
+    batch.receiveShadow=first.receiveShadow
+    items.forEach((mesh,index)=>{
+      batch.setMatrixAt(index,new T.Matrix4().multiplyMatrices(inverse,mesh.matrixWorld))
+      mesh.removeFromParent()
+    })
+    root.add(batch)
+    batches.push(batch)
+  }
+  return batches
+}
+
+export function compactWall(geometry){
+  // Five contiguous faces share inside paint. Keep index 5 for outside picks.
+  const last=geometry.groups[5]
+  geometry.clearGroups()
+  geometry.addGroup(0,last.start,0)
+  geometry.addGroup(last.start,last.count,5)
+}
+
+export function mount(container,project,onSelect=()=>{},{batch=true}={}) {
   const floor = project.floors[0], plot = project.plot
   const {x:cx,z:cz,w,d} = bounds(project.roof.polygon)
   const h = Math.max(...floor.walls.map(s=>s.height))
@@ -118,6 +156,7 @@ export function mount(container,project,onSelect=()=>{}) {
           const u=i>=20?1-uv.getX(i):uv.getX(i)
           uv.setXY(i,offset+u*w,low+uv.getY(i)*height)
         }
+        if(batch)compactWall(geom)
         parts.push(geom)
         box(0,mid,0,w,height,d,mats,group,geom).userData.wall=wall
         continue
@@ -228,6 +267,7 @@ export function mount(container,project,onSelect=()=>{}) {
       if(bed) box(x,y+.02,z+d*.21,w+.015,.045,d*.58,'#73969e')
     }
   }
+  const batches=batch?batchDetails(scene,new Set([roofGroup,...leaves])):[]
   const controls=new OrbitControls(camera,canvas)
   controls.maxPolarAngle=Math.PI*.49
   controls.minDistance=2
@@ -340,7 +380,10 @@ export function mount(container,project,onSelect=()=>{}) {
     if(!start||Math.hypot(e.clientX-start[0],e.clientY-start[1])>4)return
     const b=canvas.getBoundingClientRect()
     ray.setFromCamera({x:(e.clientX-b.left)*2/b.width-1,y:1-(e.clientY-b.top)*2/b.height},camera)
-    const hit=ray.intersectObjects(scene.children).find(i=>roofGroup.visible||i.object.parent!==roofGroup)
+    const hit=ray.intersectObjects(scene.children).find(({object})=>{
+      for(let node=object;node;node=node.parent)if(!node.visible)return false
+      return true
+    })
     const wall=hit?.object.userData.wall
     if(wall) onSelect(wall.id,hit.face.materialIndex===5?'outside':'inside')
   })
@@ -359,7 +402,18 @@ export function mount(container,project,onSelect=()=>{}) {
   controls.addEventListener('change',draw)
   return {
     orbit,guide,walk:()=>guide(),
-    roof(visible){roofGroup.visible=visible;renderer.shadowMap.needsUpdate=true;draw()},
+    stats(){
+      const {calls,triangles}=renderer.info.render
+      const {geometries,textures}=renderer.info.memory
+      return {calls,triangles,geometries,textures,batches:batches.length,
+        instances:batches.reduce((total,m)=>total+m.count,0)}
+    },
+    roof(visible){
+      if(roofGroup.visible===visible)return
+      roofGroup.visible=visible
+      renderer.shadowMap.needsUpdate=true
+      draw()
+    },
     paint(id,side,color,finish='plain'){
       const m=faces.get(id+':'+side)
       if(!m) return false
@@ -375,6 +429,7 @@ export function mount(container,project,onSelect=()=>{}) {
       events.abort()
       controls.dispose()
       sun.shadow.dispose()
+      batches.forEach(m=>m.dispose())
       cube.dispose()
       foliage.dispose()
       textures.forEach(t=>t.dispose())

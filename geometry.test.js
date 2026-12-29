@@ -82,3 +82,30 @@ test('snapshot validation checks envelope, topology, openings, finishes and site
     assert.ok(validate(copy).length)
   }
 })
+
+test('door and furniture edits preserve both sides of a doorway and leave the source intact',()=>{
+  const [p]=generate(sample)
+  const before=structuredClone(p)
+  const f=p.floors[0], door=f.openings.find(o=>o.wallId==='wall-living-0')
+  const [x]=f.rooms.find(r=>r.id==='living').polygon[0]
+  for(const change of [{id:door.id,offset:.7},{id:'sofa',x:x+door.offset}]){
+    const result=edit(p,change)
+    assert.equal(result.project,p)
+    assert.deepEqual(result.errors,['sofa obstructs doorway '+door.id])
+  }
+  assert.deepEqual(p,before)
+  const imported=structuredClone(p)
+  imported.floors[0].furniture.find(v=>v.id==='sofa').x=x+door.offset
+  assert.ok(validate(imported).some(e=>e.includes('obstructs doorway')))
+  assert.deepEqual(edit(p,{id:door.id,offset:2.5}).errors,[])
+})
+test('open kitchens and narrow suites retain clear approaches across all gallery and longitudinal designs',()=>{
+  for(const bhk of [1,2,3,4]){
+    const plans=generate({...sample,width:14,depth:24,bhk,attached:bhk,baths:bhk},{expanded:true})
+    assert.equal(plans.length,6)
+    for(const p of plans){
+      assert.ok(p.floors[0].furniture.length>0)
+      assert.deepEqual(validate(p),[])
+    }
+  }
+})

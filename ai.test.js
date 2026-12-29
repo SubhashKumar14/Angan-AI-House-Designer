@@ -67,3 +67,30 @@ test('bundled GloVe subset differentiates front and rear descriptions',async()=>
     assert.equal([...scores].sort((a,b)=>b[1]-a[1])[0][0],id)
   }
 })
+
+test('PIN codes do not supply or conflict with an INR budget',()=>{
+  const address='3BHK 40x60 Hyderabad 500001'
+  assert.equal(parse(address).requirements.budget,0)
+  assert.deepEqual(parse(address+' 45 lakh').issues,[])
+  assert.equal(parse(address+' ₹900000').requirements.budget,900000)
+})
+test('G+N includes ground floor',()=>{
+  for(const [brief,n] of [['G+1 floors',2],['ground plus two',3],['G + 0',1]]) {
+    const {requirements,issues}=parse('40x60 3bhk 50 lakh '+brief)
+    assert.equal(requirements.floors,n)
+    assert.equal(issues.length,n>1?1:0)
+  }
+})
+test('negation flows through a conjunction and stops before new requests',()=>{
+  const v=parse('without a garden or car parking but with pooja and office').requirements
+  assert.deepEqual([v.garden,v.parking,v.pooja,v.office],[false,false,true,true])
+  assert.equal(parse('no balcony and no garden or office').requirements.office,false)
+})
+test('common and attached counts sum unless a total is given',()=>{
+  for(const text of ['two attached and one common toilet','3 bathrooms including 2 attached','two ensuite bathrooms plus a shared washroom']){
+    const {requirements:v,issues}=parse('3bhk 40x60 60L '+text)
+    assert.deepEqual(issues,[])
+    assert.deepEqual([v.attached,v.baths],[2,3])
+  }
+  assert.ok(parse('3bhk 40x60 60L 2 baths, 2 attached plus 1 common bath').issues.length)
+})
