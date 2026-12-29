@@ -1,0 +1,61 @@
+id	expected	prompt
+01	match	1BHK house 30x50 ft under 30 lakh
+02	match	Build a one bedroom house, 30 by 50 feet. Budget ₹30,00,000
+03	match	2BHK house 40x60 east facing, 50L, two baths
+04	match	Two bedrooms, 2 toilets. East-facing house on 40 × 60 ft, INR 5000000
+05	match	3BHK villa 45x70, open kitchen, 70 lacs
+06	match	Villa, three bedrooms and open plan kitchen. 45 by 70 feet for 0.7 crore
+07	match	4 BHK apartment on 14x24m with a study room for 85 lakh
+08	match	Flat 14m x 24m. Four bedrooms plus office for ₹85,00,000
+09	match	Modern 3BHK house in Hyderabad 40x60 ft 40 lakh, two attached bathrooms, parking, garden, pooja, open kitchen and ventilation
+10	match	40 by 60, 40 lac. East facing modern 3 bedroom home, two en suite baths, carport, lawn, puja, open kitchen and cross breeze
+11	match	1BHK flat 9x14 metres Rs. 2500000 west facing
+12	match	1 bedroom villa, garden, north, 35x50 ft, 40 lakh
+13	match	1BHK home on 32*52 35L for elderly parents
+14	match	Apartment 1BHK 30x45 ft with separate kitchen ₹24 lakh
+15	match	2 bedroom villa 12x19m budget 45 lakh with parking
+16	match	2BHK flat 30x50 feet, 35 lakh, a prayer room
+17	match	Two bedRooms and two attached bathrooms, 40x60, 45 lakh, south
+18	match	2 BHK house with no parking, 35x55, 4000000 rupees
+19	match	Villa for senior citizens, 40x65, two bedrooms, garage and garden, 60L
+20	match	Wheelchair preference, 2 BHK apartment 11m by 18m, 45 lakh
+21	match	3 BHK traditional villa 40x70, 60 lakh and three toilets
+22	match	3BHK apartment 12x18m, airy, concrete, budget 50 lakh
+23	match	House 40x60 three bedrooms with WFH office, 55L
+24	match	3BHK villa in Warangal, 42x65, ₹0.6 cr, 2 attached, closed kitchen
+25	match	Flat 3BHK, 12 x 22 metres, 50 lakh, 3 baths and pooja
+26	match	4BHK house 50x80, parking and garden, 75L
+27	match	4 bed villa office and puja room, 14 by 24 metres, 1 crore
+28	match	4 bedrooms, 4 attached bathrooms, flat 45x75, INR 80 lakh
+29	match	4BHK contemporary villa 50x75 ft, one storey, 90 lakh with study room
+30	match	4BHK house 48x72, 65 lakh, south facing with lawn
+31	clarify	Need a modern villa
+32	clarify	2BHK for 50 lakh
+33	clarify	30x50, two bedrooms, parking
+34	clarify	House 40x60 under 40 lakh
+35	clarify	0x60 2BHK 50 lakh
+36	clarify	3BHK villa 40x60 ₹0
+37	clarify	2BHK on 40x60 facing east and west for 35 lakh
+38	clarify	2BHK or 3BHK 40x60 50L
+39	clarify	3BHK 40x60 budget 40 lakh or 55 lakh
+40	clarify	40x60 or 50x80, 3BHK for 60L
+41	clarify	2BHK 40x60 with parking and no parking 40 lakh
+42	clarify	3BHK 40x60 open kitchen and enclosed kitchen 40L
+43	clarify	1BHK 30x50 2 attached bathrooms 40L
+44	clarify	Duplex villa 4BHK 45x75 for 90 lakh
+45	clarify	5BHK on 60x90 1 crore
+46	none	4BHK 10x10 ft 1 crore
+47	none	3BHK 5x20 metres 60L
+48	none	2BHK 40x10 for 50 lakh
+49	none	Apartment 1BHK 4x4m ₹35 lakh
+50	none	1BHK 30x40 with parking, 1 lakh
+51	none	2 bedroom villa 40x60 under ₹10,000
+52	none	3BHK house 40x60 for 5 lakh
+53	none	4 bedroom apartment, 12x24m, budget 100000
+54	none	1BHK villa 40x60 with balcony for 60 lakh
+55	none	Apartment 2BHK 35x55 with garden, 45L
+56	none	Apartment 3BHK 40x60 with garage under 55 lakh
+57	none	2BHK 8x8m with carport 70L
+58	none	4BHK villa 30x30 garden and parking 90L
+59	none	3 bedrooms 3 attached bathrooms 30x25 ft, 1 crore
+60	none	2BHK with study room 20x90 ft ₹50 lakh
