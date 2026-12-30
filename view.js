@@ -176,6 +176,23 @@ export function roomPose(room,floor,solids,visit){
   return best
 }
 
+// Fit the near plot corners as well as the roof in a 42-degree perspective.
+export function exteriorPose(plot,height,aspect){
+  const target=new T.Vector3(plot.width/2,height*.31,plot.depth/2)
+  const back=new T.Vector3(-.48,.39,-.91).normalize()
+  const right=new T.Vector3(0,1,0).cross(back).normalize()
+  const up=back.clone().cross(right)
+  const limit=Math.tan(T.MathUtils.degToRad(21))*.91
+  let distance=2
+  for(const x of [-.45,plot.width+.45])for(const z of [-.45,plot.depth+.45])
+    for(const y of [-.1,height]){
+      const v=new T.Vector3(x,y,z).sub(target)
+      const reach=Math.max(Math.abs(v.dot(right))/aspect,Math.abs(v.dot(up)))
+      distance=Math.max(distance,v.dot(back)+reach/limit)
+    }
+  return {target,position:target.clone().addScaledVector(back,distance)}
+}
+
 export function mount(container,project,onSelect=()=>{},{batch=true}={}) {
   const floor = project.floors[0], plot = project.plot
   const {x:cx,z:cz,w,d} = bounds(project.roof.polygon)
@@ -265,6 +282,8 @@ export function mount(container,project,onSelect=()=>{},{batch=true}={}) {
         if(batch)compactWall(geom)
         parts.push(geom)
         box(0,mid,0,w,height,d,mats,group,geom).userData.wall=wall
+        if(wall.exterior && low===0 && height>.22)
+          box(0,.095,-d/2-.018,w,.19,.036,'#817768',group)
         continue
       }
       if(o.open) continue
@@ -279,6 +298,11 @@ export function mount(container,project,onSelect=()=>{},{batch=true}={}) {
         box(0,mid,0,w,height,.012,glass,group).castShadow=false
         box(0,mid,0,.04,height,.05,metal,group)
         box(0,high+.09,-.12,w+.32,.085,.49,ivory,group)
+        if(wall.exterior){
+          for(const sign of [-1,1])
+            box(sign*(w/2+.035),mid,-d/2-.055,.07,height+.1,.11,ivory,group)
+          box(0,high+.035,-.33,w+.34,.06,.08,metal,group)
+        }
         box(0,low,-.04,w+.17,.07,d+.18,stone,group)
       }else{
         box(0,high-.035,0,w,.07,d+.04,oak,group)
@@ -298,7 +322,13 @@ export function mount(container,project,onSelect=()=>{},{batch=true}={}) {
           const reach=Math.min(1.52,z)
           for(let i=-4;i<=4;i++)box(i*.2,high+.14,-reach*.4,.1,.065,reach*.87,oak,group)
           box(0,high+.23,-reach*.4,w+1,.14,reach,metal,group)
-          box(0,-.047,-(z+.02)/2,w+.45,.04,z+.02,stone,group)
+          if(Math.abs(angle)<1e-6 && z>.2){
+            const count=Math.min(40,Math.ceil(z/.57)), stride=z/count
+            for(let i=0;i<count;i++)
+              box(0,-.033,-(i+.5)*stride,w+.45,.052,stride-.024,i%2?stone:'#c6bdad',group)
+            for(const sign of [-1,1])
+              box(sign*(w/2+.245),-.033,-z/2,.04,.05,z,metal,group)
+          }else box(0,-.047,-(z+.02)/2,w+.45,.04,z+.02,stone,group)
         }
       }
     }
@@ -342,16 +372,32 @@ export function mount(container,project,onSelect=()=>{},{batch=true}={}) {
   }
   for(const a of project.assets??[]){
     if(a.type==='parking'){
-      box(a.x,-.065,a.z,a.width,.05,a.depth,stone)
-      for(let i=-1;i<=1;i+=2) box(a.x+i*a.width*.45,-.035,a.z,.06,.01,a.depth*.9,ivory)
+      const rows=Math.min(24,Math.ceil(a.depth/.63)), step=a.depth/rows
+      box(a.x,-.065,a.z,a.width,.05,a.depth,'#807e77')
+      for(let row=0;row<rows;row++)for(let col=-1;col<=1;col++)
+        box(a.x+col*a.width/3,-.033,a.z-a.depth/2+(row+.5)*step,
+          Math.max(.001,a.width/3-.015),.014,Math.max(.001,step-.015),(row+col)%2?stone:'#bfb9ae')
+      for(let i=-1;i<=1;i+=2) box(a.x+i*a.width*.45,-.019,a.z,.06,.01,a.depth*.9,ivory)
     }else if(a.type==='garden'){
       box(a.x,-.04,a.z,a.width,.08,a.depth,'#77945a')
       const scale=Math.min(a.width,a.depth,2)
+      if(scale<.3)continue
       for(let i=-1;i<=1;i++){
         const x=a.x+i*a.width*.32
         solids.push({x,z:a.z,w:.16,d:.16,angle:0})
         box(x,.55,a.z,.13,1.1,.13,oak)
-        box(x,1.45+i*.2,a.z,scale*.76,scale,scale*.76,i?'#50754d':'#759955',landscape,foliage)
+        const crown=Math.min(scale*.68,a.width*.35)
+        for(const sign of [-1,1])
+          box(x,1.28+i*.17,a.z+sign*scale*.13,crown,scale*.7,scale*.55,
+            sign===1?'#477348':'#68914d',landscape,foliage)
+        box(x,1.72+i*.17,a.z,crown*.85,scale*.58,scale*.53,'#85a554',landscape,foliage)
+      }
+      for(const sign of [-1,1]){
+        box(a.x,.018,a.z+sign*(a.depth/2-.045),a.width,.095,.09,stone)
+        box(a.x+sign*(a.width/2-.045),.018,a.z,.09,.095,a.depth-.18,stone)
+        if(a.depth>2)for(let i=-2;i<=2;i++)
+          box(a.x+i*a.width*.17,.15,a.z+sign*(a.depth/2-.34),.45,.45,.47,
+            i%2?'#578353':'#93a94c',landscape,foliage)
       }
     }
   }
@@ -425,9 +471,16 @@ export function mount(container,project,onSelect=()=>{},{batch=true}={}) {
     const span=framePlot?Math.hypot(plot.width,plot.depth):Math.hypot(w,d)
     const distance=span*1.42/Math.min(1,camera.aspect)+1
     const x=framePlot?plot.width/2:cx, z=framePlot?plot.depth/2:cz
-    if(elevated)camera.position.set(x-distance*.17,1+distance*.97,z-distance*.26)
-    else camera.position.set(cx-distance*.48,1+distance*.32,cz-distance*.91)
-    controls.target.set(x,1,z)
+    if(elevated){
+      camera.position.set(x-distance*.17,1+distance*.97,z-distance*.26)
+      controls.target.set(x,1,z)
+    }
+    else{
+      const pose=exteriorPose(plot,h+(project.roof.rise??1.1)+.2,camera.aspect)
+      camera.position.copy(pose.position)
+      controls.target.copy(pose.target)
+      controls.maxDistance=Math.max(120,pose.position.distanceTo(pose.target)*1.25)
+    }
     camera.updateProjectionMatrix()
     controls.update()
     draw()
