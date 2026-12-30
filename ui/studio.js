@@ -1,27 +1,40 @@
 import {resizeRooms} from '../partitions.js'
 import {estimate} from '../cost/index.js'
-import {edit} from '../geometry.js'
+import {timeline} from '../assembly.js'
+import {edit,addFurniture,removeFurniture} from '../geometry.js'
 import {plan,schedule,esc,money,inputs,read} from './views.js'
 export function studio({page,$,msg,p,change,capture}){
-  let viewer,epoch=0,roof=true
+  let viewer,stopAssembly,epoch=0,roof=true
   const past=[],future=[]
   const floor=()=>p.floors[0]
   const objects=()=>[...floor().openings,...floor().furniture]
   const options=items=>items.map(o=>`<option value="${esc(o.id)}">${esc(o.name||o.type+' · '+o.id)}</option>`).join('')
   page(`<small>04 / DESIGN STUDIO</small>
     <div class="bar"><input id="name" aria-label="Project name" value="${esc(p.name)}"><button id="undo">Undo</button><button id="redo">Redo</button>
-    <button id="plan">Floor plan</button><button id="resize">Resize rooms</button><button id="orbit">Exterior</button><button id="walk">Walk</button><button id="roof">Toggle roof</button>
+    <button id="plan">Floor plan</button><button id="resize">Resize rooms</button><button id="orbit">Exterior</button><button id="assemble">Build in 3D</button><button id="walk">Walk</button><button id="roof">Toggle roof</button>
     <select id="rooms" aria-label="Visit room"><option value="">Visit room…</option>${options(floor().rooms)}</select></div>
-    <div class="work"><article><h2>Layout</h2><select id="item" aria-label="Object">${options(objects())}</select>
-    <form id="edit"></form><p>Metres from the plot origin or along the wall to the opening centre.</p>
+    <div class="work"><article><h2>Layout</h2>
+    <details id="furnish"><summary>Add furniture</summary>
+      <label>Room<select id="targetRoom">${options(floor().rooms)}</select></label>
+      <label>Item<select id="kind"><option value="bed">Bed</option><option value="sofa">Sofa</option><option value="counter">Kitchen counter</option></select></label>
+      <button id="addItem">Place in room</button>
+      <p>Furniture is for space planning. Its purchase price is excluded.</p>
+    </details><p>Edit an opening or furnishing</p><select id="item" aria-label="Object">${options(objects())}</select>
+    <form id="edit"></form><button id="removeItem" hidden>Remove furniture</button><p>Metres from the plot origin or along the wall to the opening centre.</p>
     <details><summary>Room schedule</summary><div id="schedule"></div></details></article>
-    <div><div id="stage"></div><p id="hint"></p></div>
+    <div><div id="stage"></div><div id="timeline"></div><p id="hint"></p></div>
     <article><h2>Materials</h2><label>Wall face<select id="wall">${floor().walls.map((w,i)=>['inside','outside'].map(side=>`<option value="${i}:${side}">${esc(w.id)} · ${w.exterior?side:esc(w.rooms[side==='inside'?0:1])}</option>`).join('')).join('')}</select></label>
     <button id="focusWall">Inspect face in 3D</button><label>Wall colour<input id="color" type="color"></label><div class="bar">${['#f5ead6','#cd8766','#70856c','#35494c'].map(c=>`<button aria-label="Colour ${c}" data-color="${c}" style="background:${c}"></button>`).join('')}</div>
     <label>Finish<select id="finish"><option>plain</option><option>bands</option><option>brick</option><option>timber</option><option>stone</option></select></label>
     <p id="impact" role="status"></p><p>Set additional finish rates in Costs. Colour changes alone are free.</p><div class="bar"><button class="primary" id="paint">Apply</button><button id="reset">Default</button></div></article></div>
     <div id="total"></div>`)
+  function endAssembly(){
+    stopAssembly?.()
+    if(stopAssembly)$('stage').style.height=''
+    stopAssembly=null
+  }
   function clear(){
+    endAssembly()
     epoch++
     viewer?.dispose();viewer=null
     $('stage').replaceChildren()
@@ -37,6 +50,9 @@ export function studio({page,$,msg,p,change,capture}){
     const c=p.cost
     $('total').textContent=c.area.toFixed(2)+' m² · '+money(c.total)+' · '+money(Math.abs(c.remaining))+(c.remaining<0?' over budget':' remaining')+(c.unpriced.length?' · Incomplete estimate':'')
     $('name').value=p.name
+    const selected=$('item').value
+    $('item').innerHTML=options(objects())
+    if(objects().some(o=>o.id===selected))$('item').value=selected
     $('item').onchange();$('wall').onchange()
   }
   function commit(next,history=true,redraw=true){
@@ -51,8 +67,24 @@ export function studio({page,$,msg,p,change,capture}){
   $('name').onchange=e=>commit({...p,name:e.target.value.trim()||p.name},true,false)
   $('item').onchange=()=>{
     const o=objects()[$('item').selectedIndex]
+    $('removeItem').hidden=!!o.wallId
     const keys=o.wallId?['offset','width']:['x','z','width','depth']
     $('edit').innerHTML=inputs(Object.fromEntries(keys.map(k=>[k,o[k]])))+'<button>Apply dimensions</button>'
+  }
+  $('addItem').onclick=()=>{
+    const result=addFurniture(p,$('targetRoom').value,$('kind').value)
+    if(result.errors.length)return msg(result.errors.join(' · '))
+    const added=result.project.floors[0].furniture.find(a=>!floor().furniture.some(b=>b.id===a.id))
+    if(commit(result.project)){
+      $('item').value=added.id
+      $('item').onchange()
+      msg('Placed '+added.type+'. Adjust its dimensions below.')
+    }
+  }
+  $('removeItem').onclick=()=>{
+    const result=removeFurniture(p,$('item').value)
+    if(result.errors.length)return msg(result.errors.join(' · '))
+    commit(result.project)
   }
   $('edit').onsubmit=e=>{
     e.preventDefault()
@@ -93,6 +125,7 @@ export function studio({page,$,msg,p,change,capture}){
     w[s]=reset?w.defaults[s]:$('color').value
     w[s+'Finish']=reset?'plain':$('finish').value
     if(!commit(next,true,false))return
+    endAssembly()
     if(viewer){viewer.paint(w.id,s,w[s],w[s+'Finish']);snapshot()}
     else msg('Finish saved to this design. Use Exterior to view colours.')
   }
@@ -103,6 +136,7 @@ export function studio({page,$,msg,p,change,capture}){
     if(canvas)capture(canvas.toDataURL('image/jpeg',.8))
   }
   async function scene(action){
+    endAssembly()
     const token=epoch
     $('hint').textContent='Loading 3D…'
     try{
@@ -118,6 +152,10 @@ export function studio({page,$,msg,p,change,capture}){
           if(w[s+'Finish'])viewer.paint(w.id,s,w[s],w[s+'Finish'])
       }
       action(viewer)
+      if(stopAssembly){
+        $('hint').textContent='Use the slider or arrows to inspect each stage. Drag to orbit. This is a visual sequence only.'
+        return
+      }
       viewer.roof(roof);snapshot()
       $('hint').textContent='Select a wall to paint · Drag to look · Walk with WASD · R resets · Esc exits · Touch: move on left third, look on right'
     }catch{if(token===epoch||!viewer){draw();msg('3D unavailable. Check WebGL 2 and local resources.')}}
@@ -127,6 +165,13 @@ export function studio({page,$,msg,p,change,capture}){
     const [i,side]=selection()
     const ok=v.focusWall(floor().walls[i].id,side)
     msg(ok?'Inspecting the selected face. Drag to look around. Escape returns to exterior.':'No clear viewpoint. Choose another wall face.')
+  })
+  $('assemble').onclick=()=>scene(v=>{
+    $('stage').style.height='clamp(260px,50vh,680px)'
+    v.orbit(true)
+    v.roof(roof=true)
+    snapshot()
+    stopAssembly=timeline($('timeline'),v,snapshot)
   })
   $('plan').onclick=draw
   $('orbit').onclick=()=>scene(v=>v.orbit())

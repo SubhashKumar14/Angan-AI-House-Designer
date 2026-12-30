@@ -11,3 +11,11 @@ No new persisted fields. Existing call signatures remain valid.
 - movePartition(project,wallId,delta) returns {project,errors}. Use metres and a signed shift, positive right for vertical walls and down for horizontal walls. A rectangular side and the connected pieces that share it move together. Exterior footprint, topology, IDs, finishes and fixed furniture are preserved. Openings retain their proportional offset on resized segments. Invalid edits return the unchanged project with reasons. Recalculate the estimate before persisting a success, as with edit().
 - viewer.focusWall(id,side) returns a boolean indicating whether inspection could start. Drag to look around and use Escape to leave inspection. Narrow rooms may crop a wall. The exterior camera can sit beyond the plot. Inspection is a stationary view, separate from walking.
 - rank(requirements,projects,similarities,{brief}) optionally considers explicit front/rear living position and flat/gable roof cues after hard filters. When provided and unambiguous, these cues share 20 of the existing 30 preference points. They are preferences only. The frozen research runner keeps the original scoring baseline.
+
+## Optional assembly and furniture controls
+
+The serialized v1 schema is unchanged. All changes use the current project.
+
+- addFurniture(project,roomId,type) accepts bed, sofa or counter. removeFurniture(project,id) removes one instance. Both return {project,errors} and preserve the input on rejection. Placement searches corners and obstacle edges with fixed orientation and protects doorway approaches. It does not prove that every walk path is accessible. The caller re-estimates the project and manages undo. Furniture purchases are excluded from the estimate.
+- Call viewer.orbit(true) for an elevated orbit and viewer.roof(true) before playback. viewer.assemble(progress) takes an absolute position from 0 to 6. The stages are site, floors, walls, doors and windows, furniture, grounds, roof. Restore progress 6 before navigating. This visual sequence has no schedule or structural meaning.
+- Optional rank argument {brief} also recognizes adjacency preferences. Near means any pair of requested room types shares a wall. Away means none share a wall. Direct doorways are reported separately. These cues share the existing preference allowance and make no claim about travel distance.

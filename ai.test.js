@@ -116,3 +116,21 @@ test('flat roof does not switch property type to apartment',()=>{
   assert.equal(parse('3bhk flat-roof house').requirements.property,'house')
   assert.equal(parse('3bhk flat with flat roof').requirements.property,'apartment')
 })
+
+test('adjacency cues use shared segments and doors, with no inferred distances',()=>{
+  function layout(id,links){
+    const rooms=['kitchen','living','office','bedroom','bathroom'].map((type,i)=>({
+      id:'r'+i,type,polygon:[[i,0],[i+1,0],[i+1,1],[i,1]]
+    }))
+    const walls=links.map((pair,i)=>({id:'w'+i,rooms:pair.map(j=>rooms[j].id)}))
+    return {...p,id,floors:[{rooms,walls,openings:[{wallId:'w0',type:'door'}]}]}
+  }
+  const list=[layout('first',[[1,2]]),layout('second',[[3,4],[0,1]])]
+  const choose=brief=>rank(r,list,null,{brief}).accepted[0]
+  for(const cue of ['kitchen next to the living room','office away from living','bedroom near bath','living not adjacent to office'])
+    assert.equal(choose(cue).project.id,'second',cue)
+  assert.ok(choose('bedroom near bath').reasons.includes('bathroom/bedroom: shared wall with doorway (matches)'))
+  assert.ok(choose('office away from living').reasons.includes('living/office: no shared wall (matches)'))
+  assert.deepEqual(choose('office near lounge, living away from office'),rank(r,list).accepted[0])
+  assert.ok(rank(r,[p],null,{brief:'office away from living'}).accepted[0].reasons.some(x=>x.includes('unknown')))
+})

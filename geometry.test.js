@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {generate,validate,edit,movePartition} from './geometry.js'
+import {generate,validate,edit,movePartition,addFurniture,removeFurniture} from './geometry.js'
 
 const sample={width:12.192,depth:18.288,bhk:3,baths:2,attached:2,pooja:true,
   garden:true,parking:true,elderly:true,kitchen:'open',facing:'east'}
@@ -153,4 +153,43 @@ test('fixed area, resized quoted face and price survive partition movement',asyn
   const old=quote(p), revised=quote(result.project)
   assert.equal(old.base,revised.base)
   assert.equal(revised.total-old.total,150)
+})
+
+test('add and remove each primitive without moving existing furniture',()=>{
+  const [p]=generate(sample), original=structuredClone(p)
+  for(const type of ['bed','sofa','counter']){
+    const {project,errors}=addFurniture(p,'living',type)
+    assert.deepEqual(errors,[])
+    const items=project.floors[0].furniture, added=items.at(-1)
+    assert.equal(added.type,type)
+    assert.deepEqual(items.slice(0,-1),original.floors[0].furniture)
+    assert.deepEqual(validate(JSON.parse(JSON.stringify(project))),[])
+    assert.deepEqual(removeFurniture(project,added.id),{project:p,errors:[]})
+    assert.deepEqual(p,original)
+  }
+})
+
+test('repeat placements avoid openings and furniture, then fail atomically',()=>{
+  let [p]=generate(sample)
+  for(let i=0;i<20;i++){
+    const result=addFurniture(p,'living','sofa')
+    if(result.errors.length){
+      assert.ok(i>0)
+      assert.equal(result.project,p)
+      assert.match(result.errors[0],/clear spot/)
+      return
+    }
+    p=result.project
+    assert.deepEqual(validate(p),[])
+  }
+  assert.fail('Expected to run out of clear floor space')
+})
+
+test('unknown items, rooms and invalid types are rejected without changing the project',()=>{
+  const [p]=generate(sample)
+  for(const result of [removeFurniture(p,'missing'),addFurniture(p,'none','bed'),
+    addFurniture(p,'living','constructor'),addFurniture(p,'living','lamp')]){
+    assert.equal(result.project,p)
+    assert.ok(result.errors.length)
+  }
 })

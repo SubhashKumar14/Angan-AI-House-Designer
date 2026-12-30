@@ -107,6 +107,37 @@ export function wallPose(floor,id,side,solids,aspect=1){
   return null
 }
 
+// Six independent, absolute transforms. Seeking backward never accumulates
+// motion or changes the separate visibility of the roof and entry leaves.
+export function positionStages(stages,progress,cx,cz,height){
+  const value=Number.isFinite(progress)?clamp(progress,0,6):6
+  stages.forEach((group,i)=>{
+    const u=T.MathUtils.smoothstep(value,i,i+1)
+    group.visible=u>0
+    // Keep transforms invertible for raycasting even while hidden.
+    const scale=Math.max(.0001,u)
+    group.scale.set(1,1,1)
+    group.position.set(0,0,0)
+    if(i===0){
+      // Spread the slab from its centre.
+      group.scale.set(scale,1,scale)
+      group.position.set(cx*(1-scale),0,cz*(1-scale))
+    }else if(i===1||i===4){
+      // Walls and planting rise from grade.
+      group.scale.y=scale
+    }else{
+      // Lower fittings, furnishings and roof from above. Reveal their
+      // thickness early, then move the rigid pieces into place.
+      const thickness=Math.min(1,scale*4)
+      const lift=i===5?1.6:i===3?height:.8
+      const pivot=i===5?height:i===2?height/2:0
+      group.scale.y=thickness
+      group.position.y=lift*(1-u)+pivot*(1-thickness)
+    }
+  })
+  return value
+}
+
 export function mount(container,project,onSelect=()=>{},{batch=true}={}) {
   const floor = project.floors[0], plot = project.plot
   const {x:cx,z:cz,w,d} = bounds(project.roof.polygon)
@@ -135,7 +166,11 @@ export function mount(container,project,onSelect=()=>{},{batch=true}={}) {
   scene.add(sun,sun.target)
   const cube=new T.BoxGeometry(), foliage=new T.DodecahedronGeometry(.5)
   const palette=new Map(), faces=new Map(), solids=[], roofGroup=new T.Group()
-  scene.add(roofGroup)
+  const stages=Array.from({length:6},()=>new T.Group())
+  const [slab,walls,openings,furniture,landscape,roofStage]=stages
+  scene.add(...stages)
+  roofStage.add(roofGroup)
+  let layer=scene
   const textures=new Map(), parts=[], leaves=[], paths=[]
   function surface(name){
     if(!['bands','brick','timber','stone'].includes(name))return null
@@ -146,7 +181,7 @@ export function mount(container,project,onSelect=()=>{},{batch=true}={}) {
     if(!palette.has(key)) palette.set(key,new T.MeshStandardMaterial({color,roughness:.84}))
     return palette.get(key)
   }
-  function box(x,y,z,width,height,depth,color,parent=scene,geometry=cube) {
+  function box(x,y,z,width,height,depth,color,parent=layer,geometry=cube) {
     const mesh = new T.Mesh(geometry,typeof color==='string'?material(color,color):color)
     mesh.scale.set(width,height,depth)
     mesh.position.set(x,y,z)
@@ -157,6 +192,7 @@ export function mount(container,project,onSelect=()=>{},{batch=true}={}) {
   const ivory='#fff6e3', oak='#a26439', metal='#33454a', stone='#b6afa1'
   box(cx,-.22,cz,180,.24,180,'#d5dfcd').castShadow=false
   box(plot.width/2,-.1,plot.depth/2,plot.width,.08,plot.depth,'#a6b98d')
+  layer=slab
   box(cx,-.055,cz,w+.25,.1,d+.25,stone)
   for(const room of floor.rooms){
     const b=bounds(room.polygon)
@@ -176,7 +212,8 @@ export function mount(container,project,onSelect=()=>{},{batch=true}={}) {
       const group=new T.Group()
       group.position.set(x,0,z)
       group.rotation.y=angle
-      scene.add(group)
+      const stage=o?openings:walls
+      stage.add(group)
       if(low<1.85 && (!o || o.type!=='door')) solids.push(s)
       if(!o){
         // Map by metres along each wall, including across doors and windows.
@@ -240,6 +277,7 @@ export function mount(container,project,onSelect=()=>{},{batch=true}={}) {
       box(cx+sign*w/2,h+.69,cz,.22,.05,d+.2,stone,roofGroup)
     }
   }
+  layer=landscape
   if(project.requirements.property!=='apartment'){
     for(const edge of [.06,plot.width-.06]){
       box(edge,.31,plot.depth/2,.12,.74,plot.depth,ivory)
@@ -274,10 +312,11 @@ export function mount(container,project,onSelect=()=>{},{batch=true}={}) {
         const x=a.x+i*a.width*.32
         solids.push({x,z:a.z,w:.16,d:.16,angle:0})
         box(x,.55,a.z,.13,1.1,.13,oak)
-        box(x,1.45+i*.2,a.z,scale*.76,scale,scale*.76,i?'#50754d':'#759955',scene,foliage)
+        box(x,1.45+i*.2,a.z,scale*.76,scale,scale*.76,i?'#50754d':'#759955',landscape,foliage)
       }
     }
   }
+  layer=furniture
   for(const {x,z,width:w,height:y,depth:d,type} of floor.furniture??[]){
     solids.push({x,z,w,d,angle:0})
     const bed=type==='bed', sofa=type==='sofa'
@@ -297,7 +336,7 @@ export function mount(container,project,onSelect=()=>{},{batch=true}={}) {
       if(bed) box(x,y+.02,z+d*.21,w+.015,.045,d*.58,'#73969e')
     }
   }
-  const batches=batch?batchDetails(scene,new Set([roofGroup,...leaves])):[]
+  const batches=batch?batchDetails(scene,new Set([...stages,roofGroup,...leaves])):[]
   const controls=new OrbitControls(camera,canvas)
   controls.maxPolarAngle=Math.PI*.49
   controls.minDistance=2
@@ -305,7 +344,7 @@ export function mount(container,project,onSelect=()=>{},{batch=true}={}) {
   const draw=()=>renderer.render(scene,camera)
   const keys=new Set(), events=new AbortController(), ray=new T.Raycaster()
   let stick, look, down, roomId, frame, last, walking=false, inspecting=false
-  function orbit(){
+  function orbit(elevated=false){
     keys.clear()
     stick=look=down=null
     controls.enabled=true
@@ -315,7 +354,8 @@ export function mount(container,project,onSelect=()=>{},{batch=true}={}) {
     renderer.shadowMap.needsUpdate=true
     camera.fov=42
     const distance=Math.hypot(w,d)*1.42/Math.min(1,camera.aspect)+1
-    camera.position.set(cx-distance*.48,1+distance*.32,cz-distance*.91)
+    if(elevated)camera.position.set(cx-distance*.23,1+distance*.91,cz-distance*.42)
+    else camera.position.set(cx-distance*.48,1+distance*.32,cz-distance*.91)
     controls.target.set(cx,1,cz)
     camera.updateProjectionMatrix()
     controls.update()
@@ -453,6 +493,12 @@ export function mount(container,project,onSelect=()=>{},{batch=true}={}) {
   controls.addEventListener('change',draw)
   return {
     orbit,guide,focusWall,walk:()=>guide(),
+    assemble(progress){
+      const value=positionStages(stages,progress,cx,cz,h)
+      renderer.shadowMap.needsUpdate=true
+      draw()
+      return value
+    },
     stats(){
       const {calls,triangles}=renderer.info.render
       const {geometries,textures}=renderer.info.memory

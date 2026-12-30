@@ -116,3 +116,45 @@ test('exterior and unavailable wall inspection',()=>{
   const solid={x:2.5,z:4,w:10,d:10,angle:0}
   assert.equal(wallPose(divider(3),'a','inside',[solid]),null)
 })
+
+import {positionStages} from './view.js'
+
+test('assembly seeks continuously, clamps endpoints and preserves independent visibility',()=>{
+  const stages=Array.from({length:6},()=>new T.Group())
+  const roof=new T.Group()
+  stages[5].add(roof)
+  roof.visible=false
+  const seek=t=>positionStages(stages,t,5,9,3)
+  assert.equal(seek(-2),0)
+  assert.ok(stages.every(stage=>!stage.visible))
+  for(let i=0;i<6;i++){
+    seek(i+.5)
+    assert.deepEqual(stages.map(g=>g.visible),stages.map((_,j)=>j<=i))
+    stages[i].updateMatrix()
+    assert.ok(!stages[i].matrix.equals(new T.Matrix4()))
+  }
+  seek(.5)
+  assert.equal(stages[0].scale.x,.5)
+  assert.equal(stages[0].position.z,4.5)
+  seek(1.5)
+  assert.equal(stages[1].scale.y,.5)
+  assert.equal(seek(9),6)
+  assert.ok(!roof.visible)
+  for(const g of stages){
+    g.updateMatrix()
+    assert.ok(g.visible&&g.matrix.equals(new T.Matrix4()))
+  }
+})
+
+test('instancing follows assembly layer motion without crossing stages',()=>{
+  const scene=new T.Scene(), stages=Array.from({length:6},()=>new T.Group())
+  scene.add(...stages)
+  const cube=new T.BoxGeometry(), paint=new T.MeshBasicMaterial()
+  for(const layer of stages)layer.add(new T.Mesh(cube,paint),new T.Mesh(cube,paint))
+  const batches=batchDetails(scene,new Set(stages))
+  assert.equal(batches.length,6)
+  positionStages(stages,2.5,5,9,3)
+  scene.updateMatrixWorld(true)
+  assert.equal(batches[2].matrixWorld.elements[13],.4)
+  assert.equal(batches[1].matrixWorld.elements[13],0)
+})

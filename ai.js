@@ -100,6 +100,19 @@ function designPreferences(brief) {
     if(m[3]) cues.roof.add(m[3]==='flat'?'flat':'gable')
     else cues.living.add((m[1]||m[2])==='front'?'front':'rear')
   }
+  const room='(kitchen|living(?: room| area)?|lounge|office|bedrooms?|bath(?:rooms?)?|toilet)'
+  const relation='(away from|far from|next to|near|adjacent to|beside|close to)'
+  const pairs=new RegExp('\\b'+room+' (not )?'+relation+' (?:the |a |an )?'+room+'\\b','g')
+  const type=name=>name.replace(/^(living.*|lounge)$/,'living').replace(/^(bath.*|toilet)$/,'bathroom').replace(/s$/,'')
+  for(const m of text.matchAll(pairs)){
+    if(/\b(?:no|not|without|avoid)(?: a| the)? $/.test(text.slice(0,m.index))) continue
+    const pair=[type(m[1]),type(m[4])].sort()
+    if(pair[0]===pair[1]) continue
+    const key=pair.join('/')
+    const separate=/^(away|far)/.test(m[3])!==Boolean(m[2])
+    cues[key]??=new Set()
+    cues[key].add(separate?'no shared wall':'shared wall')
+  }
   // Contradictory requests leave that criterion unweighted.
   return Object.entries(cues).filter(([,v])=>v.size===1).map(([key,v])=>[key,[...v][0]])
 }
@@ -112,6 +125,18 @@ function livingPosition(rooms) {
   const near=Math.abs(Math.min(...bounds(living))-Math.min(...depths))<.01
   const far=Math.abs(Math.max(...bounds(living))-Math.max(...depths))<.01
   return near && far?'full depth':near?'front':far?'rear':'interior'
+}
+
+// Near means at least one shared wall. Away means no pair shares a wall.
+// A shared wall need not contain a door. Neither result implies a distance.
+function adjacency(floor,key){
+  const types=new Map(floor.rooms.map(room=>[room.id,room.type]))
+  if(!floor.walls?.length || !key.split('/').every(t=>floor.rooms.some(room=>room.type===t))) return 'unknown'
+  const shared=floor.walls.filter(w=>w.rooms?.length===2 &&
+    w.rooms.map(id=>types.get(id)).sort().join('/')===key)
+  if(!shared.length) return 'no shared wall'
+  const door=shared.some(w=>floor.openings?.some(o=>o.wallId===w.id && o.type==='door'))
+  return door?'shared wall with doorway':'shared wall'
 }
 
 // Optional similarities are precomputed normalized [0,1] scores indexed by project id.
@@ -134,6 +159,13 @@ export function rank(r,projects,similarities=new Map(),{brief=""}={}) {
     if(cues.length){
       let hits=0
       for(const [key,wanted] of cues){
+        if(key.includes('/')){
+          const actual=adjacency(floor,key)
+          const matched=actual.startsWith(wanted)
+          if(matched) hits++
+          reasons.push(key+': '+actual+(matched?' (matches)':' (requested '+wanted+')'))
+          continue
+        }
         const actual=key==='living'?livingPosition(floor.rooms):project.roof?.type??'unknown'
         const label=key==='living'?'Living room':'Roof'
         if(actual===wanted) hits++

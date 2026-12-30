@@ -367,3 +367,59 @@ export function movePartition(project,wallId,delta){
   const errors=validate(next)
   return {project:errors.length?project:next,errors}
 }
+
+const sizes={
+  bed:{width:1.1,depth:1.85,height:.5},
+  sofa:{width:.85,depth:2,height:.8},
+  counter:{width:.75,depth:1.85,height:.85}
+}
+
+// Try corners first, then positions along obstacle edges. This bounds the
+// search by the number of objects instead of sampling a grid across the plot.
+function freeSpot(room,size,floor){
+  const limits=bounds(room)
+  const blockers=[...floor.furniture.map(box),...approaches(floor).map(z=>z.area)]
+    .filter(area=>overlap(limits,area))
+  function positions(axis,half){
+    const min=mm(limits[axis]+half+.1), max=mm(limits[axis+2]-half-.1)
+    const values=new Set([min,max])
+    for(const area of blockers){
+      values.add(mm(area[axis]-half-.02))
+      values.add(mm(area[axis+2]+half+.02))
+    }
+    return [...values].filter(n=>n>=min&&n<=max)
+  }
+  const xs=positions(0,size.width/2), zs=positions(1,size.depth/2)
+  for(const x of xs)for(const z of zs){
+    const candidate=box({x,z,...size})
+    if(!blockers.some(area=>overlap(area,candidate)))return {x,z}
+  }
+}
+
+export function addFurniture(project,roomId,type){
+  const errors=validate(project)
+  if(errors.length)return {project,errors}
+  const floor=project.floors[0], room=floor.rooms.find(r=>r.id===roomId)
+  if(!room)return {project,errors:['Select a room']}
+  if(typeof type!=='string'||!Object.hasOwn(sizes,type))return {project,errors:['Unsupported furniture type']}
+  if(floor.furniture.length>=200)return {project,errors:['Furniture limit reached']}
+  const position=freeSpot(room,sizes[type],floor)
+  if(!position)return {project,errors:['No clear spot found in this room']}
+  const used=new Set([...floor.rooms,...floor.walls,...floor.openings,...floor.furniture].map(o=>o.id))
+  let n=1
+  while(used.has(type+'-'+n))n++
+  const next=structuredClone(project)
+  next.floors[0].furniture.push({id:type+'-'+n,type,...sizes[type],...position})
+  const issues=validate(next)
+  return {project:issues.length?project:next,errors:issues}
+}
+
+export function removeFurniture(project,id){
+  const errors=validate(project)
+  if(errors.length)return {project,errors}
+  const index=project.floors[0].furniture.findIndex(item=>item.id===id)
+  if(index<0)return {project,errors:['Select an existing furniture item']}
+  const next=structuredClone(project)
+  next.floors[0].furniture.splice(index,1)
+  return {project:next,errors:[]}
+}
