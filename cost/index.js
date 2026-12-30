@@ -85,9 +85,26 @@ export function estimate(project,rate,options={}){
     items.push({id,name,amount,optional:item.optional===true})
     upgrades+=amount
   }
-  const subtotal=base+finish+upgrades
+  const furnitureItems=[]
+  let furniture=0
+  const rates=options.furnitureRates
+  if(rates!=null){
+    if(typeof rates!=='object'||Array.isArray(rates)) throw new TypeError('Invalid furniture quotes')
+    for(const type of ['bed','sofa','counter']){
+      const rate=rates[type]??null
+      if(rate!==null) check(rate,type+' unit price')
+      const quantity=quantities.furniture.filter(item=>item.type===type).length
+      if(!quantity) continue
+      const amount=rate===null?null:money(rate*quantity)
+      if(amount===null) unpriced.push(type+' furniture')
+      else furniture+=amount
+      furnitureItems.push({type,quantity,rate,amount})
+    }
+  }
+  const extras=finish+upgrades+furniture
+  const subtotal=base+extras
   const total=money(subtotal*factor)
-  const range=r=>money((money(sqm*r)+finish+upgrades)*factor)
+  const range=r=>money((money(sqm*r)+extras)*factor)
   const savings=[]
   function offer(id,name,alternative,tradeoff){
     if(!unpriced.length && alternative<total) savings.push({id,name,amount:total-alternative,tradeoff})
@@ -96,7 +113,7 @@ export function estimate(project,rate,options={}){
   for(const item of items) if(item.optional) offer(item.id,item.name,money((subtotal-item.amount)*factor),'Defer optional addition')
   for(const a of alternatives) if(a.compatible===true && a.tradeoff && !a.unpriced?.length)
     offer(a.id,a.name,check(a.total,'alternative total',1),a.tradeoff)
-  return {rate,sqm,area:sqm,base,finish,finishes,bandRate,upgrades,items,contingency:total-subtotal,
+  return {rate,sqm,area:sqm,base,finish,finishes,bandRate,furniture,furnitureItems,upgrades,items,contingency:total-subtotal,
     total,low:range(lowRate),high:range(highRate),remaining:budget==null?null:budget-total,
     utilization:budget?100*total/budget:null,costPerSqFt:money(total*.3048**2/sqm),
     quantities,unpriced,savings:savings.sort((a,b)=>b.amount-a.amount),

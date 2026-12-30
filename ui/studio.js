@@ -18,7 +18,7 @@ export function studio({page,$,msg,p,change,capture}){
       <label>Room<select id="targetRoom">${options(floor().rooms)}</select></label>
       <label>Item<select id="kind"><option value="bed">Bed</option><option value="sofa">Sofa</option><option value="counter">Kitchen counter</option></select></label>
       <button id="addItem">Place in room</button>
-      <p>Furniture is for space planning. Its purchase price is excluded.</p>
+      <p>Enable furniture quotes in Costs to price placed items.</p>
     </details><p>Edit an opening or furnishing</p><select id="item" aria-label="Object">${options(objects())}</select>
     <form id="edit"></form><button id="removeItem" hidden>Remove furniture</button><p>Metres from the plot origin or along the wall to the opening centre.</p>
     <details><summary>Room schedule</summary><div id="schedule"></div></details></article>
@@ -30,7 +30,10 @@ export function studio({page,$,msg,p,change,capture}){
     <div id="total"></div>`)
   function endAssembly(){
     stopAssembly?.()
-    if(stopAssembly)$('stage').style.height=''
+    if(stopAssembly){
+      $('stage').style.height=''
+      $('hint').textContent='Drag to orbit · Select a wall to paint'
+    }
     stopAssembly=null
   }
   function clear(){
@@ -50,6 +53,7 @@ export function studio({page,$,msg,p,change,capture}){
     const c=p.cost
     $('total').textContent=c.area.toFixed(2)+' m² · '+money(c.total)+' · '+money(Math.abs(c.remaining))+(c.remaining<0?' over budget':' remaining')+(c.unpriced.length?' · Incomplete estimate':'')
     $('name').value=p.name
+    if(p.metadata.pricing?.furnitureRates)$('total').textContent+=' · Furniture '+money(c.furniture)
     const selected=$('item').value
     $('item').innerHTML=options(objects())
     if(objects().some(o=>o.id===selected))$('item').value=selected
@@ -133,11 +137,13 @@ export function studio({page,$,msg,p,change,capture}){
   $('reset').onclick=()=>paint(true)
   function snapshot(){
     const canvas=$('stage').querySelector('canvas')
-    if(canvas)capture(canvas.toDataURL('image/jpeg',.8))
+    if(!canvas||!canvas.width||!canvas.height)return capture(null)
+    try{capture(canvas.toDataURL('image/jpeg',.8))}
+    catch{capture(null)}
   }
   async function scene(action){
     endAssembly()
-    let token=epoch
+    let token=++epoch
     $('hint').textContent='Loading 3D…'
     try{
       const {mount}=await import('../view.js')
@@ -158,7 +164,7 @@ export function studio({page,$,msg,p,change,capture}){
       }
       viewer.roof(roof);snapshot()
       $('hint').textContent='Select a wall to paint · Drag to look · Walk with WASD · R resets · Esc exits · Touch: move on left third, look on right'
-    }catch{if(token===epoch && $('stage')){draw();msg('3D unavailable. Check WebGL 2 and local resources.')}}
+    }catch{if(token===epoch && $('stage')){capture(null);$('stage').style.height='';draw();msg('3D unavailable. Check WebGL 2 and local resources.')}}
   }
   $('resize').onclick=()=>resizeRooms(p,commit)
   $('focusWall').onclick=()=>scene(v=>{
@@ -173,7 +179,20 @@ export function studio({page,$,msg,p,change,capture}){
     snapshot()
     stopAssembly=timeline($('timeline'),v,snapshot)
   })
-  $('plan').onclick=draw
+  // Capture the current camera before navigation builds the report. WebGL
+  // may have discarded its drawing buffer since the last camera movement.
+  function captureView(){
+    if(!viewer)return
+    try{
+      if(stopAssembly)endAssembly()
+      else viewer.assemble(6)
+      snapshot()
+    }catch{capture(null)}
+  }
+  for(const id of ['summary','home','compare','design','cost']){
+    $(id)?.addEventListener('click',captureView,true)
+  }
+  $('plan').onclick=()=>{captureView();draw()}
   $('orbit').onclick=()=>scene(v=>v.orbit())
   $('walk').onclick=()=>scene(v=>v.walk())
   $('roof').onclick=()=>scene(v=>v.roof(roof=!roof))

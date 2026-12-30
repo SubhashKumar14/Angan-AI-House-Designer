@@ -50,3 +50,9 @@ Add a preference such as “rear living room” or “gabled roof” to the brie
 In Studio choose **Resize rooms**. Pick a partition on the drawing or from the list and enter a signed shift in whole centimetres. Review the room areas and priced total before applying. Connected wall sections can move together. The external footprint and furniture positions stay fixed. An edit may change the quantity of a quoted finish. Use **Inspect face in 3D** to check a wall, then Escape to return. Save a preferred option before replacing the set.
 
 On save, the app rereads the local library. If another tab has already changed the same saved home, the app keeps both versions and labels the new one as a copy. Browsers with Web Locks serialize simultaneous writes. Other browsers can still race when writes occur at the exact same time. Export JSON for a separate backup.
+
+## Assembly and furniture
+
+Select **Build in 3D** to review the site, floor slab, walls, openings, furniture, grounds and roof. Use the arrows to step through the model or replay the sequence. Reduced-motion mode starts paused. The sequence illustrates the design and does not estimate construction time.
+
+Open **Add furniture** in Studio to place a bed, sofa or kitchen counter in a room. Select an existing piece to remove it. Placement checks space and doorway approaches. In Costs, enable **Include placed furniture** to price each type by count. Use only the extra installed amount above your base quote. Enter zero for included items and leave unknown rates blank. Switching this option off excludes purchases. See [pricing notes](cost/README.md).

@@ -81,3 +81,33 @@ test('Reprice a shifted kitchen partition using saved net quotes on both adjacen
   assert.equal(after.total-before.total,264)
   assert.deepEqual(after.unpriced,[])
 })
+
+test('Furniture is opt-in, grouped by type and charged once including scenario contingency',()=>{
+  const p=home()
+  p.floors[0].furniture=['bed','bed','sofa','counter'].map((type,id)=>({type,id}))
+  const baseline=estimate(p,1000)
+  assert.equal(baseline.furniture,0)
+  assert.deepEqual(baseline.furnitureItems,[])
+  assert.deepEqual(baseline.unpriced,[])
+  const furnitureRates={bed:500,sofa:0}
+  const partial=estimate(p,1000,{furnitureRates})
+  assert.deepEqual(partial.furnitureItems,[
+    {type:'bed',quantity:2,rate:500,amount:1000},
+    {type:'sofa',quantity:1,rate:0,amount:0},
+    {type:'counter',quantity:1,rate:null,amount:null}
+  ])
+  assert.deepEqual(partial.unpriced,['counter furniture'])
+  furnitureRates.counter=200
+  const opts={furnitureRates,lowRate:900,highRate:1100,contingencyPct:10}
+  const full=estimate(p,1000,opts)
+  assert.equal(full.furniture,1200)
+  assert.deepEqual([full.low,full.total,full.high],[11220,12320,13420])
+  assert.deepEqual(full.unpriced,[])
+  p.floors[0].furniture[0].x=2
+  assert.equal(estimate(p,1000,opts).total,full.total)
+  p.floors[0].furniture.pop()
+  delete furnitureRates.counter
+  assert.deepEqual(estimate(p,1000,opts).unpriced,[])
+  furnitureRates.bed=-1
+  assert.throws(()=>estimate(p,1000,opts),/bed unit price/)
+})

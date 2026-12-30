@@ -16,6 +16,10 @@ No new persisted fields. Existing call signatures remain valid.
 
 The serialized v1 schema is unchanged. All changes use the current project.
 
-- addFurniture(project,roomId,type) accepts bed, sofa or counter. removeFurniture(project,id) removes one instance. Both return {project,errors} and preserve the input on rejection. Placement searches corners and obstacle edges with fixed orientation and protects doorway approaches. It does not prove that every walk path is accessible. The caller re-estimates the project and manages undo. Furniture purchases are excluded from the estimate.
+- addFurniture(project,roomId,type) accepts bed, sofa or counter. removeFurniture(project,id) removes one instance. Both return {project,errors} and preserve the input on rejection. Placement searches corners and obstacle edges with fixed orientation and protects doorway approaches. It does not prove that every walk path is accessible. The caller re-estimates the project and manages undo. Furniture purchases are excluded by default. Opt-in pricing is described below.
 - Call viewer.orbit(true) for an elevated orbit and viewer.roof(true) before playback. viewer.assemble(progress) takes an absolute position from 0 to 6. The stages are site, floors, walls, doors and windows, furniture, grounds, roof. Restore progress 6 before navigating. This visual sequence has no schedule or structural meaning.
 - Optional rank argument {brief} also recognizes adjacency preferences. Near means any pair of requested room types shares a wall. Away means none share a wall. Direct doorways are reported separately. These cues share the existing preference allowance and make no claim about travel distance.
+
+## Optional furniture estimate
+
+Existing v1 projects require no migration. When enabled in Costs, metadata.pricing.furnitureRates stores incremental installed INR per piece for bed, sofa and counter. Missing quotes on placed items mark the estimate incomplete. Explicit zero means included. The engine returns furniture and furnitureItems as derived values. Always recalculate from placed objects after changes. No furniture quote affects geometry or placement eligibility.

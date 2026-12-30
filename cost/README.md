@@ -21,3 +21,7 @@ Run `node --test cost/estimate.test.js`. Pass an A3-validated project and a comp
 Enter incremental installed INR/m² in the Costs form. The project saves these as `metadata.pricing.brickRate`, `timberRate` and `stoneRate`. Pass this pricing object as estimate options. Zero explicitly includes a finish in the base. An absent quote for a selected finish marks the estimate incomplete and suppresses saving proposals. Net area is grouped by finish across both sides, then each material charge is rounded once to whole rupees. Each face has one finish. These selections do not imply structural changes.
 
 The v1 price adapter also reuses saved pricing options. A restored snapshot is repriced from its dimensions, selected finishes, options and upgrades. Gable premiums remain excluded.
+
+## Optional furniture quotes
+
+Omit `options.furnitureRates` to exclude furniture. Supply an object to price placed beds, sofas and counters by quantity across floors. For each type (`bed`, `sofa`, `counter`), enter the incremental installed INR per piece above the base specification. Zero means included. Missing or null rates flag placed items as unpriced. Avoid duplicating these charges in upgrades. Each type subtotal rounds once before contingency. Moving a piece does not change its cost. The result reports `furniture` as the priced sum and `furnitureItems` as the quantity and quote schedule.

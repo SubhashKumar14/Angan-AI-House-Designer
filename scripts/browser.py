@@ -260,6 +260,103 @@ def continuity(page):
     print("Preference mismatches, edited rate, original brief and two-tab save passed")
 
 
+def assembly_and_furniture(page):
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.set_default_timeout(20000)
+    page.emulate_media(reduced_motion="reduce")
+    page.goto(f"http://127.0.0.1:{server.server_port}/")
+    click = page.click
+    click("#read")
+    click("#run")
+    click('[data-choice="0"]')
+    total = page.inner_text("#total")
+    items = page.locator("#item option")
+    count = items.count()
+    click("#furnish summary")
+    page.select_option("#targetRoom", "living")
+    page.select_option("#kind", "sofa")
+    click("#addItem")
+    added = page.input_value("#item")
+    assert added.startswith("sofa-") and items.count() == count + 1, page.inner_text("#msg")
+    assert page.inner_text("#total") == total
+    click("#save")
+    page.wait_for_function("document.querySelector('#msg').textContent.includes('Saved')")
+    page.reload()
+    click('[data-saved="0"]')
+    page.select_option("#item", added)
+    assert items.count() == count + 1 and page.inner_text("#total") == total
+
+    click("#assemble")
+    page.wait_for_selector("[data-play]")
+    assert page.is_disabled("[data-prev]") and page.input_value("[data-step]") == "0"
+    click("[data-next]")
+    assert page.input_value("[data-progress]") == "1"
+    page.select_option("[data-step]", "4")
+    assert page.get_attribute("[data-progress]", "aria-valuetext") == "Furniture"
+    click("[data-prev]")
+    assert page.input_value("[data-step]") == "3"
+    click("[data-finish]")
+    assert page.is_disabled("[data-next]") and page.inner_text("[data-play]") == "Replay"
+    click("[data-play]")
+    page.wait_for_function("document.querySelector('[data-progress]').valueAsNumber > 0 && document.querySelector('[data-play]').textContent === 'Pause'")
+    click("#orbit")
+    page.wait_for_selector("[data-play]", state="detached")
+    assert page.locator("#stage canvas").count() == 1
+    click("#assemble")
+    assert page.input_value("[data-step]") == "0"
+    click("#plan")
+    page.wait_for_selector("#stage svg")
+    assert not page.locator("#stage canvas, [data-progress]").count()
+
+    page.select_option("#item", added)
+    click("#removeItem")
+    assert items.count() == count and page.inner_text("#total") == total
+    click("#undo")
+    page.select_option("#item", added)
+    assert items.count() == count + 1
+    click("#redo")
+    click("#save")
+    page.wait_for_function("document.querySelector('#msg').textContent.includes('Saved')")
+    page.reload()
+    click('[data-saved="0"]')
+    assert items.count() == count and page.inner_text("#total") == total
+    assert not errors, errors
+    click("#cost")
+    page.check("#priceFurniture")
+    assert "Quote needed" in page.inner_text("#result")
+    for type_, rate in (("bed", "0"), ("counter", "0"), ("sofa", "3100")):
+        field = f'[name="piece-{type_}"]'
+        page.fill(field, rate)
+        page.press(field, "Tab")
+    assert "Quote needed" not in page.inner_text("#result")
+    click("#design")
+    def priced():
+        return int(re.search(r"₹([0-9,]+)", page.inner_text("#total"))[1].replace(",", ""))
+    base = priced()
+    click("#furnish summary")
+    page.select_option("#targetRoom", "living")
+    page.select_option("#kind", "sofa")
+    click("#addItem")
+    assert priced() == base + 3100
+    click("#undo")
+    assert priced() == base
+    click("#redo")
+    click("#save")
+    page.wait_for_function("document.querySelector('#msg').textContent.includes('Saved')")
+    page.reload()
+    click('[data-saved="0"]')
+    assert priced() == base + 3100
+    click("#assemble")
+    page.wait_for_selector("[data-play]")
+    click("#summary")
+    page.wait_for_function("document.querySelector('.report img')?.naturalWidth > 0")
+    assert "Sofa ×" in page.inner_text(".report")
+    assert not errors, errors
+    print("Furniture quotes, undo, restore and assembly summary passed")
+    print("Assembly stepping, replay, interruption, exit and furniture persistence passed")
+
+
 def benchmark(page):
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -341,6 +438,7 @@ if __name__ == "__main__":
                 else:
                     exercise(browser.new_page())
                     partitions(browser.new_page())
+                    assembly_and_furniture(browser.new_page())
                     continuity(browser.new_context().new_page())
             finally:
                 browser.close()

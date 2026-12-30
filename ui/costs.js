@@ -1,8 +1,11 @@
 import {esc,money,read} from './views.js'
+const furnitureTypes={bed:'Bed',sofa:'Sofa',counter:'Kitchen counter'}
 export function breakdown(p){
   const c=p.cost,s=c.source
   return `<h2>${money(c.total)} ${c.unpriced.length?'priced subtotal':'preliminary total'}</h2><b>${money(Math.abs(c.remaining))} ${c.remaining<0?'over budget':'remaining'} · ${c.utilization.toFixed(1)}% used</b>
     <p>${c.area.toFixed(2)} m² room footprint × ${money(c.rate)}/m² = ${money(c.base)}<br>Wall upgrades ${money(c.finish)} · Additions ${money(c.upgrades)} · Contingency ${money(c.contingency)}</p>
+    ${p.metadata.pricing?.furnitureRates?`<h3>Furniture · ${money(c.furniture)}</h3>
+      ${c.furnitureItems.map(i=>`<p>${furnitureTypes[i.type]} × ${i.quantity} · ${i.rate==null?'Quote needed':i.rate===0?'Included':money(i.rate)+' each · '+money(i.amount)}</p>`).join('')||'<p>No furniture placed.</p>'}`:'<p>Furniture purchases excluded.</p>'}
     ${c.finishes.map(f=>`<p>${esc(f.name)} · ${f.sqm.toFixed(2)} m² · ${f.rate==null?'Quote needed':f.rate===0?'Included':('₹'+f.rate+'/m² = '+money(f.amount))}</p>`).join('')}
     <p>${c.items.map(i=>esc(i.name)+' '+money(i.amount)).join(' · ')}</p>
     ${c.unpriced.length?'<strong>Incomplete estimate. Unpriced '+esc(c.unpriced.join(', '))+'</strong>':''}
@@ -27,6 +30,11 @@ export function costs({page,$,msg,p,services,price,choices=[],openAlternative}){
     <h3>Wall upgrades · additional ₹/m²</h3>
     <p>Use installed rates above standard finishes. Enter 0 for included finishes. Leave unknown quotes blank.</p>
     <div class="fields">${['brick','timber','stone'].map(k=>`<label>${k}${num(k+'Rate',opts[k+'Rate'])}</label>`).join('')}</div></form></div>
+    <h2>Furniture quotes</h2>
+    <label class="check"><input type="checkbox" id="priceFurniture" ${opts.furnitureRates?'checked':''}>Include placed furniture in this estimate</label>
+    <fieldset id="pieceRates" ${opts.furnitureRates?'':'disabled hidden'}><legend>Additional ₹ per piece</legend>
+    <p>Enter the installed cost above your base quote. Use zero for included items. Blank prices flag placed items as unpriced.</p>
+    <div class="fields">${Object.entries(furnitureTypes).map(([type,label])=>`<label>${label} × ${c.quantities.furniture.filter(x=>x.type===type).length}${num('piece-'+type,opts.furnitureRates?.[type])}</label>`).join('')}</div></fieldset>
     <h2>Smart home &amp; sustainability</h2><p>Enter additional costs above the base specification. Blank quotes are excluded from totals.</p>
     <div class="cards">${list.map((item,i)=>{
       const old=p.upgrades.find(o=>o.id===item.id)
@@ -49,7 +57,7 @@ export function costs({page,$,msg,p,services,price,choices=[],openAlternative}){
     result.innerHTML=breakdown(p)+`
       <p>Confirm that your base rate includes standard finishes. Bands add ${money(current.bandRate)}/m² of net selected surface. Add only differences above the included quote.</p>
       ${choices.length>1 && !current.unpriced.length?`<h3>Other compatible layouts</h3>
-      <p>Same rate, additions and contingency. Each layout retains its own wall finishes. Savings already include any changes in finishes. Confirm quantities and local quotes before switching.</p>
+      <p>Same rate, additions and contingency. Each layout retains its own wall finishes and furniture counts. Savings already include any changes in finishes. Confirm quantities and local quotes before switching.</p>
       ${alternatives.map((x,i)=>`<p><b>${esc(x.name)}</b> · ${x.cost.area.toFixed(2)} m² · ${money(x.cost.total)} · Save ${money(current.total-x.cost.total)} · ${x.cost.remaining<0?money(-x.cost.remaining)+' over budget':'within budget for priced items'}</p>
         ${openAlternative?`<button data-switch="${i}">Open ${esc(x.name)} as new project</button>`:''}`).join('')||'No cheaper fully priced compatible layout at these rates.'}`:''}`
     result.querySelectorAll('[data-switch]').forEach(button=>button.onclick=()=>{
@@ -72,6 +80,16 @@ export function costs({page,$,msg,p,services,price,choices=[],openAlternative}){
     next.metadata.pricing={source,contingencyPct:contingencyPct||0,lowRate:Number.isNaN(lowRate)?undefined:lowRate,highRate:Number.isNaN(highRate)?undefined:highRate}
     for(const [key,value] of Object.entries({brickRate,timberRate,stoneRate,bandRate:opts.bandRate})){
       if(Number.isFinite(value)) next.metadata.pricing[key]=value
+    }
+    const include=$('priceFurniture').checked
+    $('pieceRates').hidden=$('pieceRates').disabled=!include
+    if(include){
+      const rates={}
+      for(const type of Object.keys(furnitureTypes)){
+        const value=$('pieceRates').elements.namedItem('piece-'+type).valueAsNumber
+        if(Number.isFinite(value))rates[type]=value
+      }
+      next.metadata.pricing.furnitureRates=rates
     }
     next.upgrades=next.upgrades.filter(o=>!list.some(i=>i.id===o.id))
     for(const [i,item] of list.entries())if($('add'+i).checked){
