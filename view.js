@@ -152,6 +152,29 @@ export function furniturePlacement({x,z,width,depth,turns=0}){
   }
 }
 
+// Room visits frame the furnishing. Free walking starts facing the exit.
+export function roomPose(room,floor,solids,visit){
+  const b=bounds(room.polygon)
+  const target=visit && floor.furniture?.find(item=>
+    Math.abs(item.x-b.x)<b.w/2 && Math.abs(item.z-b.z)<b.d/2)
+  let best
+  for(const u of [0,-.25,.25,-.38,.38]) for(const v of [0,-.25,.25,-.38,.38]){
+    const x=b.x+u*b.w,z=b.z+v*b.d
+    if(blocked(solids,x,z))continue
+    if(!target){
+      const exit=floor.walls.filter(w=>w.rooms?.includes(room.id))
+        .flatMap(w=>sections(w,floor.openings)).find(s=>s.opening?.type==='door')
+      return {x,z,yaw:exit?Math.atan2(x-exit.x,z-exit.z):Math.PI,pitch:-.15}
+    }
+    const distance=Math.hypot(x-target.x,z-target.z)
+    if(!best || distance>best.distance){
+      best={x,z,distance,yaw:Math.atan2(x-target.x,z-target.z),
+        pitch:-Math.atan2(1.6-(target.height??.6),distance)}
+    }
+  }
+  return best
+}
+
 export function mount(container,project,onSelect=()=>{},{batch=true}={}) {
   const floor = project.floors[0], plot = project.plot
   const {x:cx,z:cz,w,d} = bounds(project.roof.polygon)
@@ -401,29 +424,22 @@ export function mount(container,project,onSelect=()=>{},{batch=true}={}) {
   }
   function guide(id){
     const room=floor.rooms.find(r=>r.id===id)??floor.rooms.find(r=>/living/i.test(r.type))??floor.rooms[0]
-    const b=bounds(room.polygon)
-    for(const u of [0,-.25,.25,-.38,.38]) for(const v of [0,-.25,.25,-.38,.38]){
-      const x=b.x+u*b.w,z=b.z+v*b.d
-      if(blocked(solids,x,z)) continue
-      roomId=room.id
-      inspecting=false
-      walking=true
-      leaves.forEach(leaf=>leaf.visible=false)
-      renderer.shadowMap.needsUpdate=true
-      controls.enabled=false
-      camera.position.set(x,1.6,z)
-      // Start facing an exit so visitors can step into circulation.
-      const exit=floor.walls.filter(w=>w.rooms?.includes(room.id))
-        .flatMap(w=>sections(w,floor.openings)).find(s=>s.opening?.type==='door')
-      const yaw=exit?Math.atan2(x-exit.x,z-exit.z):Math.PI
-      camera.rotation.set(-.15,yaw,0,'YXZ')
-      camera.fov=73
-      camera.updateProjectionMatrix()
-      canvas.focus({preventScroll:true})
-      draw()
-      return true
-    }
-    return false
+    const pose=roomPose(room,floor,solids,!!id)
+    if(!pose)return false
+    const {x,z,yaw,pitch}=pose
+    roomId=id
+    inspecting=false
+    walking=true
+    leaves.forEach(leaf=>leaf.visible=false)
+    renderer.shadowMap.needsUpdate=true
+    controls.enabled=false
+    camera.position.set(x,1.6,z)
+    camera.rotation.set(pitch,yaw,0,'YXZ')
+    camera.fov=73
+    camera.updateProjectionMatrix()
+    canvas.focus({preventScroll:true})
+    draw()
+    return true
   }
   function step(now){
     frame=null

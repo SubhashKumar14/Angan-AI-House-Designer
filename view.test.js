@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {sections,blocked} from './view.js'
+import {sections,blocked,roomPose} from './view.js'
 
 const wall={a:[0,0],b:[5,0],height:3,thickness:.2,id:'a'}
 const door={type:'door',height:2.1,width:1,offset:2,wallId:'a'}
@@ -202,4 +202,20 @@ test('batched furniture retains quarter turn as its assembly layer rises',()=>{
       assert.equal(point.z,5)
     }
   }
+})
+
+test('guided visits frame furniture from a clear position and preserve free walk',()=>{
+  const room={id:'bed1',polygon:[[0,0],[4,0],[4,4],[0,4]]}
+  const target={x:1,z:1,height:.5}
+  const floor={walls:[],furniture:[{x:6,z:1},target]}
+  const solids=[{x:3.52,z:3.52,w:.5,d:.5,angle:0}]
+  const pose=roomPose(room,floor,solids,true)
+  assert.ok(!blocked(solids,pose.x,pose.z))
+  assert.ok(pose.distance>3)
+  assert.equal(pose.yaw,Math.atan2(pose.x-1,pose.z-1))
+  assert.ok(Math.abs(1.6+pose.distance*Math.tan(pose.pitch)-target.height)<1e-6)
+  const walk=roomPose(room,floor,solids,false)
+  assert.equal(walk.x,2)
+  assert.deepEqual(roomPose(room,{walls:[]},solids,true),walk)
+  assert.equal(roomPose(room,floor,[{x:2,z:2,w:4,d:4,angle:0}],true),undefined)
 })
