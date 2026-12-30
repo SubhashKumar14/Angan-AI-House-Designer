@@ -64,6 +64,7 @@ def exercise(page):
     assert not switch.locator("input[type=checkbox]").is_checked()
     assert page.locator("[data-switch]").count() > 0
     click("#save")
+    page.wait_for_function("document.querySelector('#msg').textContent.includes('Saved')")
     amounts = lambda text: [int(n.replace(",", "")) for n in re.findall(r"₹([0-9,]+)", text)]
     original = amounts(page.inner_text("#result"))[0]
     alternative, saving = amounts(page.locator("#result p:has(+ button[data-switch])").first.inner_text())[:2]
@@ -99,6 +100,7 @@ def exercise(page):
     page.wait_for_selector("#total")
     assert restored == page.inner_text("#total")
     click("#save")
+    page.wait_for_function("document.querySelector('#msg').textContent.includes('Saved')")
     click("#home")
     assert page.locator("[data-saved]").count() == 2
     click('[data-saved="0"]')
@@ -123,6 +125,7 @@ def exercise(page):
     page.select_option("#finish", "plain")
     assert amounts(page.inner_text("#impact"))[-1] == included
     click("#save")
+    page.wait_for_function("document.querySelector('#msg').textContent.includes('Saved')")
     page.reload()
     click('[data-saved="0"]')
     assert amounts(page.inner_text("#total"))[0] == quoted
@@ -152,6 +155,7 @@ def exercise(page):
     click('[data-saved="0"]')
     assert "recovered" in page.input_value("#name")
     click("#save")
+    page.wait_for_function("document.querySelector('#msg').textContent.includes('Saved')")
     copy, original = page.evaluate("JSON.parse(localStorage.getItem('angan.library.v1'))")
     assert original == legacy
     assert copy["metadata"]["localId"] != original["metadata"]["localId"]
@@ -159,6 +163,101 @@ def exercise(page):
     assert copy["floors"][0]["furniture"] != original["floors"][0]["furniture"]
     assert not errors, errors
     print("Browser checks passed", saving, "INR saved,", cost["total"], "INR,", len(pdf), "PDF bytes")
+
+
+def partitions(page):
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.set_default_timeout(15000)
+    page.goto(f"http://127.0.0.1:{server.server_port}/")
+    click = page.click
+    click("#read")
+    click("#run")
+    click('[data-choice="0"]')
+
+    def snapshot():
+        return page.inner_html("#stage svg"), page.text_content("#schedule"), page.inner_text("#total")
+
+    before = snapshot()
+    click("#resize")
+    assert page.evaluate("document.activeElement.closest('dialog') !== null")
+    page.fill("#shift", "9999")
+    assert page.is_disabled("#applyShift") and page.inner_text("#resultShift")
+    assert snapshot() == before and page.is_disabled("#undo")
+    page.keyboard.press("Escape")
+    page.wait_for_selector("dialog", state="detached")
+    assert page.evaluate("document.activeElement.id") == "resize"
+
+    click("#resize")
+    for index in range(page.locator("#partition option").count()):
+        page.select_option("#partition", index=index)
+        click("#plus")
+        if page.is_enabled("#applyShift"):
+            break
+    assert page.is_enabled("#applyShift") and "→" in page.inner_text("#resultShift")
+    assert snapshot() == before
+    click("#applyShift")
+    page.wait_for_selector("dialog", state="detached")
+    after = snapshot()
+    assert before[0] != after[0] and before[1] != after[1]
+    click("#undo")
+    assert snapshot() == before and page.is_disabled("#undo")
+    click("#redo")
+    assert snapshot() == after
+    click("#save")
+    page.wait_for_function("document.querySelector('#msg').textContent.includes('Saved')")
+    page.reload()
+    click('[data-saved="0"]')
+    assert snapshot() == after
+    outside = page.locator("#wall option").filter(has_text="· outside").first
+    page.select_option("#wall", outside.get_attribute("value"))
+    click("#focusWall")
+    page.wait_for_selector("#stage canvas")
+    page.wait_for_function("document.querySelector('#msg').textContent.includes('Inspecting')")
+    page.keyboard.press("Escape")
+    click("#plan")
+    assert snapshot() == after
+    assert not errors, errors
+    print("Partition rejection, preview, apply, undo, redo, restore and wall focus passed")
+
+
+def continuity(page):
+    page.set_default_timeout(10000)
+    page.goto(f"http://127.0.0.1:{server.server_port}/")
+    brief = page.input_value("#brief") + " Gabled roof."
+    page.fill("#brief", brief)
+    page.click("#read")
+    page.click("#run")
+    page.wait_for_selector("[data-choice]")
+    mismatches = page.locator(".comparisons article").filter(has_text="(requested gable)")
+    assert mismatches.count() and "No unmatched" not in mismatches.first.inner_text()
+    page.click('[data-choice="1"]')
+    page.click("#cost")
+    page.fill("[name=rate]", "21000")
+    page.press("[name=rate]", "Tab")
+    page.click("#save")
+    page.wait_for_function("document.querySelector('#msg').textContent.includes('Saved')")
+    other = page.context.new_page()
+    other.goto(page.url)
+    other.click('[data-saved="0"]')
+    page.click("#design")
+    for tab, name in [(page, "Newer"), (other, "Parallel")]:
+        tab.fill("#name", name)
+        tab.press("#name", "Tab")
+        tab.click("#save")
+        tab.wait_for_function("document.querySelector('#msg').textContent.includes('Saved')")
+    assert "separate copy" in other.inner_text("#msg")
+    other.click("#home")
+    assert other.locator("[data-saved]").count() == 2
+    assert "Newer" in other.inner_text('[data-saved="1"]')
+    other.close()
+    page.click("#home")
+    page.fill("#brief", "unrelated brief")
+    page.click("#compare")
+    page.click("#back")
+    assert page.input_value("[name=rate]") == "21000"
+    assert brief in page.inner_text("section")
+    print("Preference mismatches, edited rate, original brief and two-tab save passed")
 
 
 def benchmark(page):
@@ -241,6 +340,8 @@ if __name__ == "__main__":
                     benchmark(browser.new_page(viewport={"width": 1920, "height": 1080}))
                 else:
                     exercise(browser.new_page())
+                    partitions(browser.new_page())
+                    continuity(browser.new_context().new_page())
             finally:
                 browser.close()
                 server.shutdown()

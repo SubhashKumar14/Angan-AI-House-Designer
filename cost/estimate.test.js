@@ -59,3 +59,25 @@ test('Face-specific quotes deduct openings, preserve zero and suppress incomplet
   assert.equal(mixed.total,13145)
   assert.throws(()=>estimate(p,1000,{stoneRate:-1}))
 })
+
+test('Reprice a shifted kitchen partition using saved net quotes on both adjacent rooms',async()=>{
+  const {generate,movePartition}=await import('../geometry.js')
+  const {price}=await import('../model.js')
+  const p=generate({width:12.192,depth:18.288,bhk:3,baths:2,attached:2,pooja:true,
+    garden:true,parking:true,elderly:true,kitchen:'open',facing:'east'})[0]
+  const walls=p.floors[0].walls
+  walls.find(w=>w.id==='wall-kitchen-1').outsideFinish='stone'
+  walls.find(w=>w.id==='wall-hall-pooja-1').insideFinish='timber'
+  p.metadata.pricing={stoneRate:1200,timberRate:400,contingencyPct:10}
+  const before=price(p,22000).cost
+  const {project,errors}=movePartition(p,'wall-kitchen-pooja-2',.1)
+  assert.deepEqual(errors,[])
+  const after=price(JSON.parse(JSON.stringify(project)),before.rate).cost
+  // The kitchen gains 0.30 m² and pooja loses 0.30 m². Window and door sizes stay fixed.
+  assert.ok(Math.abs(after.quantities.stone-(2.796*3-1.6*1.25))<1e-8)
+  assert.ok(Math.abs(after.quantities.timber-(1.596*3-.94*2.2))<1e-8)
+  assert.equal(after.base,before.base)
+  assert.equal(after.finish-before.finish,240)
+  assert.equal(after.total-before.total,264)
+  assert.deepEqual(after.unpriced,[])
+})
