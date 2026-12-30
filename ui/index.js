@@ -128,7 +128,9 @@ export function mountUI(root,services){
     root.querySelectorAll('[data-example]').forEach(b=>b.onclick=()=>fill(examples[b.dataset.example]))
     $('read').onclick=()=>{
       const result=parse(brief)
-      draft={...result.requirements,location:'',houseWidth:0,houseDepth:0,rate:22000}
+      // Only prefill an explicit plot location ending at a sentence or field boundary.
+      const location=brief.match(/\bplot\s+in\s+([\p{L}\p{M}-]+(?: +[\p{L}\p{M}-]+){0,2})(?=\s*(?:[.,;]|$))/iu)?.[1]||''
+      draft={...result.requirements,location,houseWidth:0,houseDepth:0,rate:22000}
       review([result.method,...result.issues].join(' · '))
     }
   }

@@ -22,6 +22,7 @@ def exercise(page):
     page.goto(f"http://127.0.0.1:{server.server_port}/")
     click = page.click
     click("#read")
+    assert page.input_value("[name=location]") == "Hyderabad"
     page.fill("[name=budget]", "10000")
     click("#run")
     page.wait_for_function("document.querySelector('#msg').textContent.includes('No compatible')")
