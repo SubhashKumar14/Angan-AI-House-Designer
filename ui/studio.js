@@ -103,13 +103,13 @@ export function studio({page,$,msg,p,change,capture}){
     if(canvas)capture(canvas.toDataURL('image/jpeg',.8))
   }
   async function scene(action){
-    const token=epoch
+    let token=epoch
     $('hint').textContent='Loading 3D…'
     try{
       const {mount}=await import('../view.js')
       if(token!==epoch)return
       if(!viewer){
-        clear();roof=true
+        clear();token=epoch;roof=true
         viewer=mount($('stage'),p,(id,side)=>{
           $('wall').value=floor().walls.findIndex(w=>w.id===id)+':'+side
           $('wall').onchange()
@@ -120,7 +120,7 @@ export function studio({page,$,msg,p,change,capture}){
       action(viewer)
       viewer.roof(roof);snapshot()
       $('hint').textContent='Select a wall to paint · Drag to look · Walk with WASD · R resets · Esc exits · Touch: move on left third, look on right'
-    }catch{if(token===epoch||!viewer){draw();msg('3D unavailable. Check WebGL 2 and local resources.')}}
+    }catch{if(token===epoch && $('stage')){draw();msg('3D unavailable. Check WebGL 2 and local resources.')}}
   }
   $('resize').onclick=()=>resizeRooms(p,commit)
   $('focusWall').onclick=()=>scene(v=>{

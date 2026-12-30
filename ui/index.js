@@ -10,11 +10,18 @@ const examples=['40x60 ft east-facing plot in Hyderabad. Modern 3BHK house withi
 const key='angan.library.v1'
 export function mountUI(root,services){
   let brief=examples[0],draft,choices=[],p,dispose,preview,library=[],storageError=false
-  try{
-    const data=JSON.parse(localStorage.getItem(key))
-    if(Array.isArray(data))library=data
-    else if(localStorage.getItem('angan1'))library=[JSON.parse(localStorage.getItem('angan1'))]
-  }catch{storageError=true}
+  let acceptedBrief=''
+  const versions=new Map()
+  function readLibrary(){
+    const raw=localStorage.getItem(key)
+    if(raw===null){
+      const legacy=localStorage.getItem('angan1')
+      return legacy?[JSON.parse(legacy)]:[]
+    }
+    const data=JSON.parse(raw)
+    if(!Array.isArray(data))throw Error('Invalid library')
+    return data
+  }
   const $=id=>root.querySelector('#'+id)
   const msg=t=>$('msg').textContent=t
   function price(x,rate=x.cost.rate){
@@ -31,17 +38,40 @@ export function mountUI(root,services){
     originals.clear()
     return true
   }
-  function save(){
-    try{
-      const next=[p,...library.filter(x=>x?.metadata?.localId!==p.metadata.localId)]
+  async function save(){
+    const target=p, snapshot=structuredClone(target)
+    const id=snapshot.metadata.localId
+    function persist(){
+      const latest=readLibrary()
+      const same=x=>x?.metadata?.localId===id
+      const matches=latest.filter(same)
+      const conflict=matches.length>1 || JSON.stringify(matches[0])!==versions.get(id)
+      if(conflict){
+        snapshot.metadata.localId=crypto.randomUUID()
+        snapshot.name+=' · copy'
+      }
+      const next=[snapshot,...(conflict?latest:latest.filter(x=>!same(x)))]
       localStorage.setItem(key,JSON.stringify(next))
-      library=structuredClone(next)
-      originals.set(p,JSON.stringify(p))
-      msg('Saved in this browser.')
-    }catch{msg('Storage unavailable. Export JSON from Summary.')}
+      library=next
+      versions.set(snapshot.metadata.localId,JSON.stringify(snapshot))
+      if(originals.has(target)){
+        if(conflict){
+          target.metadata.localId=snapshot.metadata.localId
+          target.name=snapshot.name
+          if(p===target && $('name'))$('name').value=target.name
+        }
+        originals.set(target,JSON.stringify(snapshot))
+      }
+      msg(conflict?'This project changed elsewhere. Saved a separate copy.':'Saved in this browser.')
+    }
+    try{
+      if(navigator.locks)await navigator.locks.request(key,persist)
+      else persist()
+    }catch{msg('Library unchanged. Export JSON from Summary.')}
   }
   function open(x, imported=false){
     try{
+      const stored=JSON.stringify(x), savedId=x?.metadata?.localId
       x=structuredClone(x)
       checkSnapshot(x)
       const recovery=services.recover(x)
@@ -58,6 +88,7 @@ export function mountUI(root,services){
       price(x)
       plan(x)
       if(!replaceOptions())return
+      if(!imported && savedId)versions.set(savedId,stored)
       originals.set(x,recovery?'':JSON.stringify(x))
       p=x; preview=null;choices=[];draft=null
       design()
@@ -75,6 +106,7 @@ export function mountUI(root,services){
     window.scrollTo(0,0)
   }
   function home(){
+    try{library=readLibrary();storageError=false}catch{storageError=true}
     const sample=generate(parse(examples[0]).requirements)[0]
     page(`<div class="hero"><article><small>01 / FAMILY BRIEF</small><h1>Plan your home</h1>
       <label>Describe your plot, rooms and budget<textarea id="brief" rows="5">${esc(brief)}</textarea></label>
@@ -115,15 +147,16 @@ export function mountUI(root,services){
         const list=generate(r,{expanded:true}).filter(x=>!validate(x).length).map(x=>price(x,rate))
         const eligible=rank(r,list)
         const form=e.target
-        $('run').disabled=true
+        for(const field of form.elements)field.disabled=true
         const scores=await semantic(brief,eligible.accepted.map(x=>x.project))
         if(!form.isConnected)return
-        $('run').disabled=false
+
         const {accepted,rejected}=rank(r,list,scores,{brief})
         if(!accepted.length)return msg(rejected.length?'No compatible home. '+rejected[0].reasons.join(' · ')+'. Lowest estimate '+money(Math.min(...list.map(x=>x.cost.total)))+'. Review optional rooms or budget.':'No valid plan. Check 1–4 bedrooms, 1–5 baths and attached count. Try automatic home dimensions or a larger plot.')
         if(!replaceOptions())return
-        choices=accepted;p=null;preview=null;compare()
-      }catch(err){msg(err.message)}
+        acceptedBrief=brief;choices=accepted;p=null;preview=null;compare()
+      }catch(err){if(e.target.isConnected)msg(err.message)}
+      finally{for(const field of e.target.elements)field.disabled=false}
     }
   }
   function compare(){
@@ -134,8 +167,8 @@ export function mountUI(root,services){
       const rooms=x.floors[0].rooms
       const living=area(rooms.find(r=>r.type==='living').polygon)
       const smallest=Math.min(...rooms.filter(r=>r.type==='bedroom').map(r=>area(r.polygon)))
-      const missing=reasons.filter(v=>v.startsWith('Unconfirmed'))
-      const explanation=reasons.filter(v=>!v.startsWith('Unconfirmed')&&!v.includes('remaining'))
+      const missing=reasons.filter(v=>v.startsWith('Unconfirmed')||v.includes('(requested '))
+      const explanation=reasons.filter(v=>!missing.includes(v)&&!v.includes('remaining'))
       return `<article>${plan(x,true)}<h2>${esc(x.name)}</h2>
         <b>${money(c.total)} · ${c.area.toFixed(1)} m²</b>
         <p class="balance ${c.remaining<0?'over':''}">${c.remaining===0?'At budget':money(Math.abs(c.remaining))+(c.remaining<0?' over budget':' under budget')}${c.unpriced.length?' · Incomplete quote':''}</p>
@@ -154,7 +187,9 @@ export function mountUI(root,services){
       <div class="bar"><button id="back">Edit requirements</button><label>Maximum estimate · ₹<input id="max" type="number" min="0" placeholder="Any amount"></label></div>
       <div class="cards comparisons">${cards.join('')}</div>`)
     $('back').onclick=()=>{
-      draft={...choices[0].project.requirements,rate:choices[0].project.cost.rate}
+      brief=acceptedBrief
+      const selected=p||choices[0].project
+      draft={...selected.requirements,rate:selected.cost.rate}
       draft.houseWidth??=0;draft.houseDepth??=0
       review()
     }

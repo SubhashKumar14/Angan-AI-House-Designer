@@ -42,3 +42,11 @@ The build checks a conservative 69-file cap and writes dependency notices to dis
 Version 1 now checks a 65 cm furniture approach on either side of each doorway. When this is the only issue, the library or JSON importer can offer a new copy with the listed furniture repositioned within its original room. Review the copy before saving. Cancelling leaves the original intact. Recovery tries a limited set of positions and declines if the complete layout cannot pass validation. These checks do not certify accessibility or door swing clearance.
 
 See [independent review instructions](docs/study.md) for preparing blinded review files. Keep reviewer data outside the repository.
+
+## Adjusting a recommendation
+
+Add a preference such as “rear living room” or “gabled roof” to the brief. Compare shows where a feasible plan differs from that preference. The original recommendation order stays fixed during edits.
+
+In Studio choose **Resize rooms**. Pick a partition on the drawing or from the list and enter a signed shift in whole centimetres. Review the room areas and priced total before applying. Connected wall sections can move together. The external footprint and furniture positions stay fixed. An edit may change the quantity of a quoted finish. Use **Inspect face in 3D** to check a wall, then Escape to return. Save a preferred option before replacing the set.
+
+On save, the app rereads the local library. If another tab has already changed the same saved home, the app keeps both versions and labels the new one as a copy. Browsers with Web Locks serialize simultaneous writes. Other browsers can still race when writes occur at the exact same time. Export JSON for a separate backup.
