@@ -133,6 +133,30 @@ def exercise(page):
     click("#run")
     page.wait_for_selector("[data-choice]")
     assert "Offline preference rules" in page.inner_text("section")
+    # Simulate a pre-clearance snapshot in this disposable browser profile.
+    page.locator(".comparisons article").filter(has_text="Front lounge").locator("[data-choice]").click()
+    click("#summary")
+    with page.expect_download() as legacy_download:
+        click("#export")
+    legacy = json.loads(legacy_download.value.path().read_bytes())
+    floor = legacy["floors"][0]
+    door = next(o for o in floor["openings"] if o["wallId"] == "wall-living-0")
+    sofa = next(o for o in floor["furniture"] if o["id"] == "sofa")
+    sofa["x"] = next(r for r in floor["rooms"] if r["id"] == "living")["polygon"][0][0] + door["offset"]
+    page.evaluate("""x => localStorage.setItem('angan.library.v1', JSON.stringify([x]))""", legacy)
+    page.reload()
+    page.once("dialog", lambda d: d.dismiss())
+    click('[data-saved="0"]')
+    assert page.locator("#brief").is_visible()
+    page.once("dialog", lambda d: d.accept())
+    click('[data-saved="0"]')
+    assert "recovered" in page.input_value("#name")
+    click("#save")
+    copy, original = page.evaluate("JSON.parse(localStorage.getItem('angan.library.v1'))")
+    assert original == legacy
+    assert copy["metadata"]["localId"] != original["metadata"]["localId"]
+    assert copy["cost"]["total"] == original["cost"]["total"]
+    assert copy["floors"][0]["furniture"] != original["floors"][0]["furniture"]
     assert not errors, errors
     print("Browser checks passed", saving, "INR saved,", cost["total"], "INR,", len(pdf), "PDF bytes")
 

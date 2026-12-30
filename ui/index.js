@@ -44,6 +44,13 @@ export function mountUI(root,services){
     try{
       x=structuredClone(x)
       checkSnapshot(x)
+      const recovery=services.recover(x)
+      if(recovery){
+        if(!confirm(`Open a new copy and reposition the following furniture within the same rooms? The original will remain untouched.\n\n${recovery.moved.join(', ')}`))return
+        x=recovery.project
+        imported=true
+        x.name+=' · recovered'
+      }
       if(x?.schemaVersion!==1||validate(x).length||!Array.isArray(x.assets)||!Array.isArray(x.upgrades)||
         ![x.plot.width,x.plot.depth,x.requirements.budget,x.cost.rate].every(v=>Number.isFinite(v)&&v>0)||
         x.floors.length!==1||x.floors[0].rooms.length>50)throw Error()
@@ -51,9 +58,10 @@ export function mountUI(root,services){
       price(x)
       plan(x)
       if(!replaceOptions())return
-      originals.set(x,JSON.stringify(x))
+      originals.set(x,recovery?'':JSON.stringify(x))
       p=x; preview=null;choices=[];draft=null
       design()
+      if(recovery)msg('Unsaved recovered copy. Review the furniture positions before saving.')
     }catch{msg('Invalid project. Choose a version 1 Angan JSON with valid dimensions and rates.')}
   }
   function page(content){

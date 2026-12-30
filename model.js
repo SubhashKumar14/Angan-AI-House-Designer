@@ -1,3 +1,4 @@
+import {validate} from './geometry.js'
 import {estimate} from './cost/index.js'
 export const metres = feet => feet * 0.3048
 export {area} from './area.js'
@@ -32,4 +33,37 @@ export function checkSnapshot(p){
   for(const wall of f.walls)
     requireValid([wall.inside,wall.outside].every(c=>/^#[0-9a-f]{6}$/i.test(c)))
   for(const room of f.rooms) list(room.polygon,4)
+}
+
+// Only attempt a v1 repair for the new doorway constraint. The geometry
+// validator remains authoritative for every trial, including custom rooms.
+export function recover(source){
+  if(source?.schemaVersion!==1)return null
+  const issues=validate(source)
+  const obstruction=/^([\w.-]+) obstructs doorway [\w.-]+$/
+  if(!issues.length || !issues.every(e=>obstruction.test(e)))return null
+  const moved=issues.map(e=>e.match(obstruction)[1])
+  if(moved.length>20)return null
+  const project=structuredClone(source)
+  const floor=project.floors[0]
+  for(const id of moved){
+    const item=floor.furniture.find(o=>o.id===id)
+    if(!item)return null
+    const {x,z,width,depth}=item
+    const room=floor.rooms.find(({polygon:[[l,t],,[r,b]]})=>x>l&&x<r&&z>t&&z<b)
+    if(!room)return null
+    const [[l,t],,[r,b]]=room.polygon
+    const candidates=[]
+    for(const a of [x,l+width/2+.1,r-width/2-.1,(l+r)/2])
+      for(const btm of [z,t+depth/2+.1,b-depth/2-.1,(t+b)/2])
+        candidates.push({x:+a.toFixed(3),z:+btm.toFixed(3),distance:Math.hypot(a-x,btm-z)})
+    candidates.sort((a,b)=>a.distance-b.distance)
+    const placed=candidates.some(point=>{
+      item.x=point.x
+      item.z=point.z
+      return validate(project).every(e=>obstruction.test(e)&&!e.startsWith(id+' '))
+    })
+    if(!placed)return null
+  }
+  return validate(project).length?null:{project,moved}
 }

@@ -36,3 +36,9 @@ The parser uses rules. Ranking uses [local GloVe embeddings](docs/retrieval.md) 
 The default ₹22,000/m² and ₹180/m² net striped finish differential are examples. Room centre-line area approximates footprint. Get a local quote before relying on any estimate. Land, approvals, professional fees, exceptional foundations and unpriced additions are excluded.
 
 The build checks a conservative 69-file cap and writes dependency notices to dist/THIRD-PARTY-NOTICES.txt. Distribute it with the build. Three.js including OrbitControls and Vite are MIT licensed. The scene uses procedural assets. No external editor code or architectural dataset is bundled.
+
+## Restoring older homes
+
+Version 1 now checks a 65 cm furniture approach on either side of each doorway. When this is the only issue, the library or JSON importer can offer a new copy with the listed furniture repositioned within its original room. Review the copy before saving. Cancelling leaves the original intact. Recovery tries a limited set of positions and declines if the complete layout cannot pass validation. These checks do not certify accessibility or door swing clearance.
+
+See [independent review instructions](docs/study.md) for preparing blinded review files. Keep reviewer data outside the repository.
