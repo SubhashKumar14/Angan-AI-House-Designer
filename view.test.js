@@ -158,3 +158,48 @@ test('instancing follows assembly layer motion without crossing stages',()=>{
   assert.equal(batches[2].matrixWorld.elements[13],.4)
   assert.equal(batches[1].matrixWorld.elements[13],0)
 })
+
+import {furniturePlacement} from './view.js'
+
+test('quarter turns preserve local proportions and rotate asymmetric details clockwise',()=>{
+  const item={x:3,z:5,width:1,depth:2}
+  const heads=[[3,4],[4,5],[3,6],[2,5]]
+  for(const turns of [0,1,2,3]){
+    const dimensions=turns%2?{width:2,depth:1}:{}
+    const {group,w,d,solid}=furniturePlacement({...item,...dimensions,turns})
+    assert.deepEqual([w,d],[1,2])
+    const head=group.localToWorld(new T.Vector3(0,0,-d/2))
+    assert.deepEqual([head.x,head.z],heads[turns])
+    assert.equal(blocked([solid],3.9,5),Boolean(turns%2))
+    assert.equal(blocked([solid],3,5.9),!Boolean(turns%2))
+  }
+  const legacy=furniturePlacement(item)
+  assert.ok(legacy.group.rotation.y===0)
+  assert.deepEqual([legacy.w,legacy.d],[1,2])
+})
+
+test('batched furniture retains quarter turn as its assembly layer rises',()=>{
+  const scene=new T.Scene(), stages=Array.from({length:6},()=>new T.Group())
+  scene.add(...stages)
+  const cube=new T.BoxGeometry(), paint=new T.MeshBasicMaterial()
+  for(const turns of [1,3]){
+    const {group}=furniturePlacement({x:3,z:5,width:2,depth:1,turns})
+    const detail=new T.Mesh(cube,paint)
+    detail.position.z=-.8
+    group.add(detail)
+    stages[3].add(group)
+  }
+  const [batch]=batchDetails(scene,new Set(stages))
+  for(const t of [3.5,4]){
+    positionStages(stages,t,5,9,3)
+    scene.updateMatrixWorld(true)
+    for(const i of [0,1]){
+      const matrix=new T.Matrix4()
+      batch.getMatrixAt(i,matrix)
+      const point=new T.Vector3().applyMatrix4(matrix).applyMatrix4(batch.matrixWorld)
+      assert.ok(Math.abs(point.x-(i?2.2:3.8))<1e-5)
+      assert.equal(point.y,t===4?0:1.5)
+      assert.equal(point.z,5)
+    }
+  }
+})

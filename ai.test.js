@@ -134,3 +134,22 @@ test('adjacency cues use shared segments and doors, with no inferred distances',
   assert.deepEqual(choose('office near lounge, living away from office'),rank(r,list).accepted[0])
   assert.ok(rank(r,[p],null,{brief:'office away from living'}).accepted[0].reasons.some(x=>x.includes('unknown')))
 })
+
+test('compound feet and inches are converted before extracting dimensions',()=>{
+  for (const plot of [`30'6" x 45'`, '30′ 6″ × 45′', '30 ft 6 inches by 45 ft']) {
+    const {requirements:v,issues}=parse(plot+' 2BHK 45 lakh')
+    assert.deepEqual(issues,[])
+    assert.deepEqual([v.width,v.depth],[30.5*.3048,45*.3048])
+  }
+  assert.equal(parse(`30' x 45'3"`).requirements.depth,45.25*.3048)
+  for(const bad of [`30'12" x 45'`,`30'6 x 45'`,`30' x 45'6`])
+    assert.ok(parse(bad+' 2bhk 45 lakh').issues.length,bad)
+})
+test('unsupported diagonal facing needs explicit review',()=>{
+  for(const direction of ['north-east','south west','NE','southwest','N-W']){
+    const result=parse('2BHK 45 lakh 30x45 '+direction+' facing')
+    assert.equal(result.requirements.facing,'')
+    assert.ok(result.issues.some(x=>x.includes('Diagonal')))
+  }
+  assert.equal(parse('north-facing').requirements.facing,'north')
+})

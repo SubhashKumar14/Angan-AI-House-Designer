@@ -138,6 +138,20 @@ export function positionStages(stages,progress,cx,cz,height){
   return value
 }
 
+// Saved dimensions describe the axis-aligned footprint. Undo the swap for
+// local modelling, then rotate the complete item around its plan centre.
+export function furniturePlacement({x,z,width,depth,turns=0}){
+  const group=new T.Group()
+  group.position.set(x,0,z)
+  group.rotation.y=-turns*Math.PI/2
+  return {
+    group,
+    w:turns%2?depth:width,
+    d:turns%2?width:depth,
+    solid:{x,z,w:width,d:depth,angle:0}
+  }
+}
+
 export function mount(container,project,onSelect=()=>{},{batch=true}={}) {
   const floor = project.floors[0], plot = project.plot
   const {x:cx,z:cz,w,d} = bounds(project.roof.polygon)
@@ -316,9 +330,13 @@ export function mount(container,project,onSelect=()=>{},{batch=true}={}) {
       }
     }
   }
-  layer=furniture
-  for(const {x,z,width:w,height:y,depth:d,type} of floor.furniture??[]){
-    solids.push({x,z,w,d,angle:0})
+  for(const item of floor.furniture??[]){
+    const {group,w,d,solid}=furniturePlacement(item)
+    const {height:y,type}=item
+    const x=0,z=0
+    furniture.add(group)
+    layer=group
+    solids.push(solid)
     const bed=type==='bed', sofa=type==='sofa'
     box(x,y*.38,z,w,y*.76,d,sofa?'#517b74':oak)
     box(x,y*.88,z,w,y*.24,d,sofa?'#79a59b':ivory)

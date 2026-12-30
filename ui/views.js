@@ -15,14 +15,21 @@ export function plan(p,compact=false){
     <rect width="${Number(width)}" height="${Number(depth)}" fill="#e4ebdd" stroke="#708575" stroke-width=".04"/>
     ${p.assets.map(o=>rect(o,o.type==='garden'?'#abc5a6':'#c5ccc5')).join('')}
     ${rooms.map(r=>`<polygon points="${esc(r.polygon.join(' '))}" fill="${({bedroom:'#f5e1c8',bathroom:'#c8dedd',living:'#fffaf0',kitchen:'#ebc6b0'})[r.type]||'#f1eddc'}"/>`).join('')}
-    ${furniture.map(o=>rect(o,'#31484333')).join('')}
+    ${furniture.map((o,i)=>{
+      const a=Number(o.turns||0), w=Number(a%2?o.depth:o.width), d=Number(a%2?o.width:o.depth)
+      return `<g data-piece="${i}" transform="translate(${Number(o.x)} ${Number(o.z)}) rotate(${a*90})" stroke="#345e54" stroke-width=".025">
+        <title>${esc(o.type)}</title>
+        <rect x="${-w/2}" y="${-d/2}" width="${w}" height="${d}" rx=".07" fill="#bcd0c5"/>
+        <rect x="${-w*.44}" y="${-d*.45}" width="${w*.88}" height="${d*.17}" rx=".03" fill="#668e81"/>
+      </g>`
+    }).join('')}
     ${walls.map(w=>line(w.a,w.b,'#243f39',w.thickness)).join('')}
     ${openings.map(o=>{
       const {a,b,thickness}=walls.find(w=>w.id===o.wallId)
       const pt=d=>a.map((v,i)=>v+(b[i]-v)*(o.offset+d)/Math.hypot(b[0]-a[0],b[1]-a[1]))
       return line(pt(-o.width/2),pt(o.width/2),o.type==='door'?'white':'#168ba7',thickness+.03)
     }).join('')}
-    <g fill="#183832" text-anchor="middle" font-size=".34">
+    <g pointer-events="none" fill="#183832" text-anchor="middle" font-size=".34">
     <text x="${width/2}" y="-.3">${width.toFixed(2)} m · ${esc(facing)} front</text>
     <text transform="translate(-.35 ${depth/2}) rotate(-90)">${depth.toFixed(2)} m</text>
     ${[...rooms,...p.assets].map(r=>{
@@ -37,7 +44,7 @@ export function inputs(values){
   return Object.entries(values).map(([k,v])=>{
     const title=titles[k]||k[0].toUpperCase()+k.slice(1)
     if(typeof v==='boolean')return `<label class="check"><input type="checkbox" name="${k}" ${v?'checked':''}> ${title}</label>`
-    return `<label>${title}${opts[k]?`<select name="${k}">${opts[k].map(o=>`<option ${o===v?'selected':''}>${o}</option>`).join('')}</select>`:
+    return `<label>${title}${opts[k]?`<select required name="${k}">${opts[k].includes(v)?'':'<option value="" selected disabled>Choose direction</option>'}${opts[k].map(o=>`<option ${o===v?'selected':''}>${o}</option>`).join('')}</select>`:
       `<input name="${k}" value="${esc(v)}" ${typeof v==='number'?'type="number" step="any" min="0" required':''}>`}</label>`
   }).join('')
 }

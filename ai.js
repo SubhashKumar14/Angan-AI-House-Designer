@@ -9,6 +9,15 @@ const words = {
 export function parse(input) {
   const issues = []
   const text = String(input).toLowerCase().replace(/(?<=\d),(?=\d)/g,'')
+    .replace(/[′’]/g,"'").replace(/[″”]/g,'"')
+    .replace(/(\d+(?:\.\d+)?)\s*(?:'|ft|feet)\s*-?\s*(\d+(?:\.\d+)?)\s*(?:"|inches|inch|in\b)/g,
+      (_,feet,inches)=>{
+        if(+inches>=12 || !Number.isInteger(+feet)){
+          issues.push('Use whole feet and inches below 12.')
+          return '0ft'
+        }
+        return (+feet + Number(inches)/12)+'ft'
+      })
     .replace(/(?<=[a-z])-(?=[a-z])/g,' ')
     .replace(/\b(one|two|three|four|five|six|single|double)\b/g, w=>numbers[w])
   function read(label, pattern, fallback, convert=m=>m[1]) {
@@ -16,7 +25,7 @@ export function parse(input) {
     if (values.length > 1) issues.push('Resolve conflicting '+label+'.')
     return values[0] ?? fallback
   }
-  const plot = read('plot sizes', /(-?\d+(?:\.\d+)?)\s*(ft|feet|m|metres?|meters?|')?\s*(?:x|×|by|\*)\s*(-?\d+(?:\.\d+)?)\s*(ft|feet|metres?|meters?|m\b|')?/g,'0,0',
+  const plot = read('plot sizes', /(?<![\w.'"])(-?\d+(?:\.\d+)?)\s*(ft|feet|m|metres?|meters?|')?\s*(?:x|×|by|\*)\s*(-?\d+(?:\.\d+)?)\s*(ft|feet|metres?|meters?|m\b|')?(?![\w"']|\.\d)/g,'0,0',
     ([,w,u,d,v])=>[+w*((u||v)?.startsWith('m')?1:.3048),+d*((v||u)?.startsWith('m')?1:.3048)].join(','))
   const [width,depth] = plot.split(',').map(Number)
   // Bare six-digit values may be Indian PIN codes. Require a money marker for these.
@@ -41,10 +50,12 @@ export function parse(input) {
   if (!(bhk>=1 && bhk<=4)) issues.push('Choose 1–4 bedrooms.')
   if (baths<1 || attached+common>baths || attached>bhk) issues.push('Check bathroom counts.')
   if (floors!==1) issues.push('Only single-storey layouts are available.')
+  const diagonal=/\b(?:(?:north|south)\s*(?:east|west)|[ns]\s*[ew])\b/.test(text)
+  if(diagonal) issues.push('Diagonal facing is unsupported. Select north, south, east or west before comparing.')
   const requirements = {
     width,depth,budget,bhk,baths,attached,floors,
     property:read('property types',/\b(house|villa|apartment|flat(?!\s+roof))\b/g,'house',m=>m[1]==='flat'?'apartment':m[1]),
-    facing:read('directions',/\b(north|south|east|west)\b/g,'east'),
+    facing:diagonal?'':read('directions',/\b(north|south|east|west)\b/g,'east'),
     kitchen:read('kitchen types',/\b(open|closed|separate|enclosed)(?: plan)? kitchen/g,'closed',m=>m[1]==='open'?'open':'closed'),
     style:read('styles',/\b(modern|traditional|contemporary|minimalist|colonial|rustic)\b/g,''),
     materials:[...text.matchAll(/\b(brick|wood|timber|marble|granite|concrete|stone|steel)\b/g)].map(m=>m[0]).join(', ')

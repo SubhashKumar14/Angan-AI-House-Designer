@@ -20,6 +20,14 @@ The serialized v1 schema is unchanged. All changes use the current project.
 - Call viewer.orbit(true) for an elevated orbit and viewer.roof(true) before playback. viewer.assemble(progress) takes an absolute position from 0 to 6. The stages are site, floors, walls, doors and windows, furniture, grounds, roof. Restore progress 6 before navigating. This visual sequence has no schedule or structural meaning.
 - Optional rank argument {brief} also recognizes adjacency preferences. Near means any pair of requested room types shares a wall. Away means none share a wall. Direct doorways are reported separately. These cues share the existing preference allowance and make no claim about travel distance.
 
+## Optional furniture orientation and direct placement
+
+An absent furniture.turns means zero. If present it is an integer from 0 to 3 counting clockwise quarter turns in plan coordinates. Width and depth always measure the world-aligned footprint. A rotation swaps these values. Existing saved projects and rectangular collision checks remain compatible. The 3D mesh uses the same centre and reconstructs local extents before rotating. Older apps will not show the new orientation correctly.
+
+rotateFurniture(project,id,step) accepts +1 or -1 and returns {project,errors}. It tries the current centre, then a clear position in the same room. Successful relocation is disclosed in the editor. The plan drag uses edit() with 1 cm increments and commits only a valid drop. Rejected attempts do not change project history.
+
+Diagonal directions yield an empty facing and an issue during extraction. Select a supported cardinal direction in review before generating. Plot dimensions accept feet and inches including Unicode prime marks.
+
 ## Optional furniture estimate
 
 Existing v1 projects require no migration. When enabled in Costs, metadata.pricing.furnitureRates stores incremental installed INR per piece for bed, sofa and counter. Missing quotes on placed items mark the estimate incomplete. Explicit zero means included. The engine returns furniture and furnitureItems as derived values. Always recalculate from placed objects after changes. No furniture quote affects geometry or placement eligibility.

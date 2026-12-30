@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {generate,validate,edit,movePartition,addFurniture,removeFurniture} from './geometry.js'
+import {generate,validate,edit,movePartition,addFurniture,removeFurniture,rotateFurniture} from './geometry.js'
 
 const sample={width:12.192,depth:18.288,bhk:3,baths:2,attached:2,pooja:true,
   garden:true,parking:true,elderly:true,kitchen:'open',facing:'east'}
@@ -192,4 +192,41 @@ test('unknown items, rooms and invalid types are rejected without changing the p
     assert.equal(result.project,p)
     assert.ok(result.errors.length)
   }
+})
+
+test('rotation relocates a wall-side sofa only as far as needed and reverses in place',()=>{
+  const [p]=generate(sample), before=structuredClone(p)
+  const sofa=q=>q.floors[0].furniture.find(i=>i.id==='sofa')
+  const result=rotateFurniture(p,'sofa')
+  assert.deepEqual(result.errors,[])
+  const item=sofa(result.project)
+  assert.equal(item.turns,1)
+  assert.equal(item.width,sofa(p).depth)
+  assert.equal(item.depth,sofa(p).width)
+  assert.equal(item.z,sofa(p).z)
+  assert.ok(Math.abs(item.x-sofa(p).x-.39)<1e-6)
+  const back=rotateFurniture(result.project,'sofa',-1)
+  assert.deepEqual(back.errors,[])
+  assert.deepEqual(sofa(back.project),{...sofa(p),x:item.x,turns:0})
+  assert.equal(sofa(rotateFurniture(p,'sofa',-1).project).turns,3)
+  assert.deepEqual(p,before)
+})
+
+test('reject invalid turns, unknown furniture and rotations without space',()=>{
+  const [p]=generate(sample)
+  for(const turns of [-1,4,1.5,null,'1']){
+    const bad=structuredClone(p)
+    bad.floors[0].furniture[0].turns=turns
+    assert.ok(validate(bad).length)
+  }
+  for(const result of [rotateFurniture(p,'unknown'),rotateFurniture(p,'sofa',2)]){
+    assert.equal(result.project,p)
+    assert.ok(result.errors.length)
+  }
+  const floor=p.floors[0]
+  const [[left,top],,[right,bottom]]=floor.rooms.find(r=>r.id==='living').polygon
+  floor.furniture=floor.furniture.filter(i=>i.id!=='sofa')
+  floor.furniture.push({type:'sofa',id:'long',x:(left+right)/2,z:(top+bottom)/2,width:4,depth:.6,height:.8})
+  assert.deepEqual(validate(p),[])
+  assert.equal(rotateFurniture(p,'long').project,p)
 })

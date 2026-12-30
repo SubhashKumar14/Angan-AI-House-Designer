@@ -298,6 +298,7 @@ export function validate(p){
     check(f.rooms.every(a=>reached.has(a.id)),'Unreachable room')
     const zones=approaches(f)
     f.furniture.forEach((item,i)=>{
+      check(!Object.hasOwn(item,'turns')||[0,1,2,3].includes(item.turns),'Invalid furniture rotation: '+item.id)
       const obstruction=zones.find(zone=>overlap(zone.area,box(item)))
       if(obstruction)errors.push(item.id+' obstructs doorway '+obstruction.id)
       const [a,b,c,d]=box(item)
@@ -376,24 +377,35 @@ const sizes={
 
 // Try corners first, then positions along obstacle edges. This bounds the
 // search by the number of objects instead of sampling a grid across the plot.
-function freeSpot(room,size,floor){
+function freeSpot(room,size,floor,origin){
   const limits=bounds(room)
-  const blockers=[...floor.furniture.map(box),...approaches(floor).map(z=>z.area)]
+  const blockers=[...floor.furniture.filter(item=>item!==origin).map(box),...approaches(floor).map(z=>z.area)]
     .filter(area=>overlap(limits,area))
   function positions(axis,half){
-    const min=mm(limits[axis]+half+.1), max=mm(limits[axis+2]-half-.1)
+    const margin=origin ? .090000001 : .1
+    const min=limits[axis]+half+margin, max=limits[axis+2]-half-margin
+    const gap=origin?1e-9:.02
     const values=new Set([min,max])
+    if(origin)values.add(axis?origin.z:origin.x)
     for(const area of blockers){
-      values.add(mm(area[axis]-half-.02))
-      values.add(mm(area[axis+2]+half+.02))
+      values.add(area[axis]-half-gap)
+      values.add(area[axis+2]+half+gap)
     }
     return [...values].filter(n=>n>=min&&n<=max)
   }
   const xs=positions(0,size.width/2), zs=positions(1,size.depth/2)
+  let nearest, best=Infinity
   for(const x of xs)for(const z of zs){
     const candidate=box({x,z,...size})
-    if(!blockers.some(area=>overlap(area,candidate)))return {x,z}
+    if(blockers.some(area=>overlap(area,candidate)))continue
+    if(!origin)return {x:mm(x),z:mm(z)}
+    const distance=(x-origin.x)**2+(z-origin.z)**2
+    if(distance<best){
+      nearest={x,z}
+      best=distance
+    }
   }
+  return nearest
 }
 
 export function addFurniture(project,roomId,type){
@@ -422,4 +434,26 @@ export function removeFurniture(project,id){
   const next=structuredClone(project)
   next.floors[0].furniture.splice(index,1)
   return {project:next,errors:[]}
+}
+
+// Positive turns run clockwise in the x-right, z-down plan. Width and depth
+// remain world extents for 2D drawing, collision tests and snapshot restore.
+export function rotateFurniture(project,id,step=1){
+  if(step!==1&&step!==-1)return {project,errors:['Use a single quarter turn']}
+  const errors=validate(project)
+  if(errors.length)return {project,errors}
+  const next=structuredClone(project), floor=next.floors[0]
+  const item=floor.furniture.find(o=>o.id===id)
+  if(!item)return {project,errors:['Select an existing furniture item']}
+  const room=floor.rooms.find(r=>overlap(bounds(r),box(item)))
+  const size={width:item.depth,depth:item.width}
+  Object.assign(item,size,{turns:((item.turns??0)+step+4)%4})
+  if(!validate(next).length)return {project:next,errors:[]}
+  // Closest feasible point lies on a wall or obstacle boundary, projected
+  // along one axis or at the intersection of two such boundaries.
+  const position=freeSpot(room,size,floor,item)
+  if(!position)return {project,errors:['No room to rotate this item']}
+  Object.assign(item,position)
+  const issues=validate(next)
+  return {project:issues.length?project:next,errors:issues}
 }

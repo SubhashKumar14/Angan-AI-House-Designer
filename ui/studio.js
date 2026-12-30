@@ -1,10 +1,11 @@
+import {bindPlacement} from '../placement.js'
 import {resizeRooms} from '../partitions.js'
 import {estimate} from '../cost/index.js'
 import {timeline} from '../assembly.js'
-import {edit,addFurniture,removeFurniture} from '../geometry.js'
+import {rotateFurniture,edit,addFurniture,removeFurniture} from '../geometry.js'
 import {plan,schedule,esc,money,inputs,read} from './views.js'
 export function studio({page,$,msg,p,change,capture}){
-  let viewer,stopAssembly,epoch=0,roof=true
+  let highlight,viewer,stopAssembly,epoch=0,roof=true
   const past=[],future=[]
   const floor=()=>p.floors[0]
   const objects=()=>[...floor().openings,...floor().furniture]
@@ -20,7 +21,7 @@ export function studio({page,$,msg,p,change,capture}){
       <button id="addItem">Place in room</button>
       <p>Enable furniture quotes in Costs to price placed items.</p>
     </details><p>Edit an opening or furnishing</p><select id="item" aria-label="Object">${options(objects())}</select>
-    <form id="edit"></form><button id="removeItem" hidden>Remove furniture</button><p>Metres from the plot origin or along the wall to the opening centre.</p>
+    <form id="edit"></form><div id="turns" hidden><p id="orientation"></p><button id="left90">↶ 90°</button> <button id="right90">↷ 90°</button></div><button id="removeItem" hidden>Remove furniture</button><p>Metres from the plot origin or along the wall to the opening centre.</p>
     <details><summary>Room schedule</summary><div id="schedule"></div></details></article>
     <div><div id="stage"></div><div id="timeline"></div><p id="hint"></p></div>
     <article><h2>Materials</h2><label>Wall face<select id="wall">${floor().walls.map((w,i)=>['inside','outside'].map(side=>`<option value="${i}:${side}">${esc(w.id)} · ${w.exterior?side:esc(w.rooms[side==='inside'?0:1])}</option>`).join('')).join('')}</select></label>
@@ -37,6 +38,7 @@ export function studio({page,$,msg,p,change,capture}){
     stopAssembly=null
   }
   function clear(){
+    highlight=null
     endAssembly()
     epoch++
     viewer?.dispose();viewer=null
@@ -45,7 +47,12 @@ export function studio({page,$,msg,p,change,capture}){
   function draw(){
     clear()
     $('stage').innerHTML=plan(p)
-    $('hint').textContent='Blue windows · White doorways · Dimensions in metres'
+    highlight=bindPlacement($('stage').querySelector('svg'),()=>p,id=>{
+      $('item').value=id
+      $('item').onchange()
+    },commit,text=>{$('hint').textContent=text||'Drag furniture or select it to rotate.'})
+    highlight($('item').value)
+    $('hint').textContent='Drag furniture or select it to rotate. Blue windows · White doorways · Dimensions in metres'
   }
   function refresh(){
     $('undo').disabled=!past.length;$('redo').disabled=!future.length
@@ -71,9 +78,24 @@ export function studio({page,$,msg,p,change,capture}){
   $('name').onchange=e=>commit({...p,name:e.target.value.trim()||p.name},true,false)
   $('item').onchange=()=>{
     const o=objects()[$('item').selectedIndex]
+    highlight?.(o.id)
+    $('turns').hidden=!!o.wallId
+    $('orientation').textContent='Orientation · '+((o.turns||0)*90)+'°'
     $('removeItem').hidden=!!o.wallId
     const keys=o.wallId?['offset','width']:['x','z','width','depth']
     $('edit').innerHTML=inputs(Object.fromEntries(keys.map(k=>[k,o[k]])))+'<button>Apply dimensions</button>'
+  }
+  for(const [button,step] of [['left90',-1],['right90',1]]){
+    $(button).onclick=()=>{
+      const id=$('item').value
+      const old=floor().furniture.find(o=>o.id===id)
+      const result=rotateFurniture(p,id,step)
+      if(result.errors.length)return msg(result.errors.join(' · '))
+      if(commit(result.project)){
+        const next=floor().furniture.find(o=>o.id===id)
+        if(next.x!==old.x||next.z!==old.z)msg('Rotated and moved to a clear spot in the same room.')
+      }
+    }
   }
   $('addItem').onclick=()=>{
     const result=addFurniture(p,$('targetRoom').value,$('kind').value)
