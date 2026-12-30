@@ -56,3 +56,4 @@ figure{padding:1rem;text-align:center}figure svg{height:clamp(330px,54vh,660px)}
   .report p{margin:2.5mm 0;orphans:2;widows:2}
   footer{width:100%;margin:4mm 0 0;font-size:8.5pt;padding-top:3mm}
 }
+@media(min-width:1200px){.cards.comparisons{grid-template-columns:repeat(3,minmax(0,1fr))}}

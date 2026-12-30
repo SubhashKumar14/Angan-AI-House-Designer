@@ -362,7 +362,7 @@ export function mount(container,project,onSelect=()=>{},{batch=true}={}) {
   const draw=()=>renderer.render(scene,camera)
   const keys=new Set(), events=new AbortController(), ray=new T.Raycaster()
   let stick, look, down, roomId, frame, last, walking=false, inspecting=false
-  function orbit(elevated=false){
+  function orbit(elevated=false,framePlot=false){
     keys.clear()
     stick=look=down=null
     controls.enabled=true
@@ -371,10 +371,12 @@ export function mount(container,project,onSelect=()=>{},{batch=true}={}) {
     leaves.forEach(leaf=>leaf.visible=true)
     renderer.shadowMap.needsUpdate=true
     camera.fov=42
-    const distance=Math.hypot(w,d)*1.42/Math.min(1,camera.aspect)+1
-    if(elevated)camera.position.set(cx-distance*.23,1+distance*.91,cz-distance*.42)
+    const span=framePlot?Math.hypot(plot.width,plot.depth):Math.hypot(w,d)
+    const distance=span*1.42/Math.min(1,camera.aspect)+1
+    const x=framePlot?plot.width/2:cx, z=framePlot?plot.depth/2:cz
+    if(elevated)camera.position.set(x-distance*.17,1+distance*.97,z-distance*.26)
     else camera.position.set(cx-distance*.48,1+distance*.32,cz-distance*.91)
-    controls.target.set(cx,1,cz)
+    controls.target.set(x,1,z)
     camera.updateProjectionMatrix()
     controls.update()
     draw()

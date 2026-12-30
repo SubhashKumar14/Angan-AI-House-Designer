@@ -196,7 +196,7 @@ export function studio({page,$,msg,p,change,capture}){
   })
   $('assemble').onclick=()=>scene(v=>{
     $('stage').style.height='clamp(260px,50vh,680px)'
-    v.orbit(true)
+    v.orbit(true,true)
     v.roof(roof=true)
     snapshot()
     stopAssembly=timeline($('timeline'),v,snapshot)
@@ -217,7 +217,7 @@ export function studio({page,$,msg,p,change,capture}){
   $('plan').onclick=()=>{captureView();draw()}
   $('orbit').onclick=()=>scene(v=>v.orbit())
   $('walk').onclick=()=>scene(v=>v.walk())
-  $('roof').onclick=()=>scene(v=>v.roof(roof=!roof))
+  $('roof').onclick=()=>scene(v=>{roof=!roof;v.orbit(!roof);v.roof(roof)})
   $('rooms').onchange=e=>scene(v=>v.guide(e.target.value))
   refresh();draw()
   return clear
