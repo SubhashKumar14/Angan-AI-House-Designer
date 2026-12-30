@@ -63,7 +63,14 @@ function segments(rooms){
     inside:'#f7efe1',outside:'#e7d8c0'}))
 }
 
-function connect(f,front,open){
+const parkingBay={id:'car',type:'parking',x:1.65,z:2.55,width:2.8,depth:5}
+const pathMargin=.28
+const parkingEdge=parkingBay.x+parkingBay.width/2
+function connect(f,front,open,parking){
+  // A front-facing hall or foyer is the sole entrance. A second entrance to
+  // a side lounge can open directly into a planting bed or a parked car.
+  const entryRoom=['foyer','hall','living'].find(type=>
+    f.rooms.some(r=>r.type===type&&r.polygon[0][1]===front))
   const byId = id=>f.rooms.find(r=>r.id===id)
   f.walls=segments(f.rooms)
   f.openings=[]
@@ -71,14 +78,17 @@ function connect(f,front,open){
     const [a,b]=w.rooms.map(byId)
     const hall = [a,b].find(r=>r?.type==='hall')
     const other = hall===a?b:a
-    const entry = !b && w.a[1]===front && w.side===0 && ['hall','living','foyer'].includes(a.type) && !f.rooms.some(r=>r.type==='foyer' && a.type!=='foyer')
+    const entry = !b && w.a[1]===front && w.side===0 && a.type===entryRoom
     const door=entry || (b && (a.privateTo===b.id || b.privateTo===a.id || (hall&&!other.privateTo)))
     if(!door && (b || length(w)<1.2 || hall)) continue
     const wide=!!(door && b && hall && (other.type==='living'||(open && other.type==='kitchen')))
     const width=wide?Math.min(2,length(w)-.24):door? .94 : Math.min(1.6,length(w)-.48)
     const bath=a.type==='bathroom'
+    // Keep the front path beyond the right edge of the 2.8 m parking bay.
+    const offset=entry&&parking?Math.min(length(w)-width/2-.1,
+      Math.max(length(w)/2,parkingEdge+width/2+pathMargin-w.a[0])):length(w)/2
     f.openings.push({id:'o-'+w.id,wallId:w.id,type:door?'door':'window',open:wide,
-      width:mm(width),height:door?2.2:bath?.55:1.25,sill:door?0:bath?1.65:.9,offset:length(w)/2})
+      width:mm(width),height:door?2.2:bath?.55:1.25,sill:door?0:bath?1.65:.9,offset})
   }
   f.relationships=f.openings.filter(o=>o.type==='door').map(o=>f.walls.find(w=>w.id===o.wallId).rooms)
 }
@@ -108,6 +118,10 @@ function gallery(r,v,blocks,front,maxW,maxD){
   const D=r.houseDepth??Math.min(maxD,mm(minD+1.3))
   if(!Number.isFinite(W+D)||W<mm(minW)||D<minD||W>maxW||D>maxD)return
   const x=mm((r.width-W)/2), h=mm(heights[0]+(D-minD)/2)
+  // When a leftmost lounge cannot clear parking, put another bay first.
+  if(r.parking && rows[0][0]===lounge && rows[0].length>1 &&
+     x+lounge.span+(W-span(0))/rows[0].length < parkingEdge+.94+pathMargin+.1)
+    rows[0].splice(1,0,rows[0].shift())
   const f={elevation:0,rooms:[],furniture:[]}
   f.rooms.push({id:'hall',type:'hall',name:'Gallery',polygon:rect(x,front+h,W,1.35)})
   rows.forEach((row,i)=>{
@@ -188,11 +202,17 @@ function layout(r,variant){
   if(!side) f.furniture.push({id:'sofa',type:'sofa',x:x+.7,z:f.rooms[0].polygon[0][1]+1.55,width:.85,depth:2,height:.8})
   return finish({f,x,W,D})
   function finish({f,x,W,D}){
-    connect(f,front,r.kitchen==='open')
+    connect(f,front,r.kitchen==='open',parking)
     furnish(f)
     const assets=[]
-    if(parking) assets.push({id:'car',type:'parking',x:1.65,z:2.55,width:2.8,depth:5})
+    if(parking) assets.push({...parkingBay})
     if(garden) assets.push({id:'green',type:'garden',x:width-1.6,z:front/2,width:2.6,depth:front-.4})
+    // Omit candidates without a clear approach. Existing v1 saves remain loadable.
+    for(const door of f.openings.filter(o=>o.type==='door')){
+      const wall=f.walls.find(w=>w.id===door.wallId)
+      if(wall.exterior && assets.some(a=>
+        Math.abs(wall.a[0]+door.offset-a.x)+1e-7<(door.width+a.width)/2+pathMargin))return
+    }
     return {schemaVersion:1,id:'home-'+bhk+'-'+variant,name:['Front lounge','Rear retreat','Side salon','Kitchen court','Garden gallery','Private foyer'][variant],
       metadata:{variant,entry:f.relationships.find(edge=>edge.length===1)?.[0]},requirements:{...r},plot:{width,depth,facing:r.facing},
       buildable:{polygon:rect((width-maxW)/2,front,maxW,maxD)},
@@ -230,6 +250,8 @@ export function validate(p){
       r.depth===p.plot.depth&&r.floors===1&&!r.balcony&&[1,2,3,4].includes(r.bhk)&&
       [1,2,3,4,5].includes(r.baths)&&Number.isInteger(r.attached)&&r.attached>=0&&
       r.attached<=Math.min(r.baths,r.bhk),'Invalid requirements')
+    check(['open','closed'].includes(r.kitchen)&&['house','apartment','villa'].includes(r.property)&&
+      !(r.property==='apartment'&&(r.parking||r.garden)),'Unsupported kitchen or property configuration')
     check(rectangle(p.buildable)&&rectangle(p.roof)&&(p.roof.type==='flat'||
       (p.roof.type==='gable'&&p.roof.rise===1.1)),'Invalid footprint or roof')
     for(const key of ['property','bhk','baths','attached','kitchen','floors'])

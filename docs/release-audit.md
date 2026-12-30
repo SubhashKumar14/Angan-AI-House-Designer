@@ -18,7 +18,18 @@ The original ANGAN_MASTER_PROMPT.pdf sets seven product goals plus evaluation re
 | Save and export | Browser library, JSON restore, print summary and PDF browser check. | Origin-specific localStorage rather than IndexedDB. Export before changing browser or port. |
 | Research and evaluation | Blinded study tools, semantic and rule baselines and synthetic cases. | Open. Study currently has 30 eligible briefs. Need at least 50 independently rated requests, NDCG@3, graded extraction accuracy, final report and viva evidence. The requested full repository, asset and literature comparisons are not established by the release tree. |
 
-## Independent results
+## Independent follow-up on integration 9e4101a9
+
+Review branch `release/audited-fixes` includes B1’s cost and snapshot checks. Its changes correct mixed crore/lakh input, a redundant entrance and access paths through planting or parking, large-plot clipping and linked-worktree counting. Studio uses the shared pricing adapter. No schema changes.
+
+- Clean Node 24.24.0 lockfile installation, production build, 73 tests and the Chromium smoke suite passed. 32 of 69 functional files. The 60 synthetic briefs yielded 90 standard and 178 expanded acceptances. Both runs had zero mismatches and zero invalid results. Median/p95 were 0.99/2.50 ms and 2.16/5.43 ms respectively. No independent relevance scores follow from synthetic acceptance.
+- Additional matrix of 400 combinations of property, BHK, plot, kitchen, attached bathrooms and outdoor features. 76 had no returned plan. Across 1,762 generated cases no rectangular overlap, door-graph disconnection, duplicate ordered room rectangles within a brief or entry-strip conflict remained. The sweep previously exposed 24 path conflicts. This checks generated samples, not arbitrary furniture arrangements or accessible circulation.
+- Independent totals matched for all 1,762 cases using roof rectangle area at ₹22,000/m², the first exterior face net of openings at ₹350/m² for brick and 5% contingency. Illustrative test inputs only. User-edited rates, explicit zero and missing quotes, restore and undo are exercised in Chromium.
+- At 1600×1000 with headless SwiftShader, a four-second W-key sample measured 12.1 animation callbacks/s. This is a scheduling observation, not displayed GPU frames. The 30 FPS Windows laptop acceptance gate remains open. Production viewer chunk about 604 kB before gzip, lazy loaded.
+- Re-downloaded the Gensim source archive. Its catalogue checksum matched and all 6,300 component values in the 126 shipped rows matched exactly. The source citation and catalogue link are in the distribution notices. No project-wide redistribution licence identified.
+- Six matched screenshots cover mixed budgets, Side salon entry and the 200 m plot stress case. The same Chromium session restricted application requests to loopback. The browser suite also aborted the vector request and verified rule fallback. No test implies a cold offline npm installation.
+
+## Earlier B1 results at 9e4101a9
 
 - Clean npm ci in a fresh directory using the lockfile and available npm cache. Linux Node 24.24.0 and npm 11.21.3. Production build passed. 32 functional files including tests, scripts and .gitignore. Limit 69. No new runtime packages.
 - 68 tests passed. The same 60 synthetic briefs ran in two modes. Standard accepted 90 plans, expanded accepted 178. Both had zero invalid returns or classification mismatches. Median and p95 per evaluation were 0.96 and 2.54 ms, then 2.06 and 5.81 ms. These timings exclude UI and real network retrieval.
@@ -33,7 +44,7 @@ No fabricated AI service, fixed recommendation list or random price generator id
 
 Three 0.188.0 and Vite 7.3.8 installed with MIT declarations. Lockfile package licences include MIT, ISC and BSD-3-Clause. The production build writes THIRD-PARTY-NOTICES.txt. Geometry is procedural. No imported editor, model kit or research floor-plan dataset was found. No project-wide grant for third-party redistribution was established. Preserve notices and confirm rights before public distribution.
 
-Credit Jeffrey Pennington, Richard Socher and Christopher D. Manning, [GloVe: Global Vectors for Word Representation](https://aclanthology.org/D14-1162/), EMNLP 2014. The [Gensim catalogue](https://github.com/piskvorky/gensim-data/blob/master/list.json) lists PDDL for glove-wiki-gigaword-50. See [retrieval notes](retrieval.md). Upstream archive checksum and exact vector provenance were not independently recomputed. See [cost notes](../cost/README.md) for reference scope. Preserve academic attribution separately from software licences.
+Credit Jeffrey Pennington, Richard Socher and Christopher D. Manning, [GloVe: Global Vectors for Word Representation](https://aclanthology.org/D14-1162/), EMNLP 2014. The [Gensim catalogue](https://github.com/piskvorky/gensim-data/blob/master/list.json) lists PDDL for glove-wiki-gigaword-50. See [retrieval notes](retrieval.md). B1 did not recompute vector provenance in the earlier run. The follow-up above verified the exact subset. See [cost notes](../cost/README.md) for reference scope. Preserve academic attribution separately from software licences.
 
 ## Changes and installation
 
@@ -42,7 +53,7 @@ Integrated exterior framing and grounds from #10. Fixed stale README branch, neg
 Install Node 24 and Git. Run from a fresh directory.
 
 ```sh
-git clone --branch integration/capstone https://github.com/SubhashKumar14/Angan-AI-House-Designer.git
+git clone --branch release/audited-fixes https://github.com/SubhashKumar14/Angan-AI-House-Designer.git
 cd Angan-AI-House-Designer
 npm ci
 npm test

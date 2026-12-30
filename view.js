@@ -193,6 +193,12 @@ export function exteriorPose(plot,height,aspect){
   return {target,position:target.clone().addScaledVector(back,distance)}
 }
 
+// Large plots and portrait viewports can place the camera beyond 350 m.
+export function orbitLimits(plot,distance){
+  const maxDistance=Math.max(120,distance*1.25)
+  return {maxDistance,far:Math.max(350,maxDistance+Math.hypot(plot.width,plot.depth)+10)}
+}
+
 export function mount(container,project,onSelect=()=>{},{batch=true}={}) {
   const floor = project.floors[0], plot = project.plot
   const {x:cx,z:cz,w,d} = bounds(project.roof.polygon)
@@ -246,7 +252,7 @@ export function mount(container,project,onSelect=()=>{},{batch=true}={}) {
     return mesh
   }
   const ivory='#fff6e3', oak='#a26439', metal='#33454a', stone='#b6afa1'
-  box(cx,-.22,cz,180,.24,180,'#d5dfcd').castShadow=false
+  box(plot.width/2,-.22,plot.depth/2,plot.width+180,.24,plot.depth+180,'#d5dfcd').castShadow=false
   box(plot.width/2,-.1,plot.depth/2,plot.width,.08,plot.depth,'#a6b98d')
   layer=slab
   box(cx,-.055,cz,w+.25,.1,d+.25,stone)
@@ -479,8 +485,10 @@ export function mount(container,project,onSelect=()=>{},{batch=true}={}) {
       const pose=exteriorPose(plot,h+(project.roof.rise??1.1)+.2,camera.aspect)
       camera.position.copy(pose.position)
       controls.target.copy(pose.target)
-      controls.maxDistance=Math.max(120,pose.position.distanceTo(pose.target)*1.25)
     }
+    const limits=orbitLimits(plot,camera.position.distanceTo(controls.target))
+    controls.maxDistance=limits.maxDistance
+    camera.far=limits.far
     camera.updateProjectionMatrix()
     controls.update()
     draw()

@@ -5,6 +5,7 @@ import {join} from 'node:path'
 function inventory(dir) {
   return readdirSync(dir,{withFileTypes:true}).flatMap(entry=>{
     const file = join(dir,entry.name)
+    if(entry.name==='.git')return [] // A linked worktree has a file here.
     if (entry.isDirectory()) {
       return ['.git','dist','node_modules'].includes(entry.name) ? [] : inventory(file)
     }

@@ -14,7 +14,7 @@ npm test
 node qa/evaluate.js
 node qa/evaluate.js --expanded
 npm run build
-npm run dev
+npx --no-install vite preview --host 127.0.0.1
 ```
 
 Open the printed localhost address in a WebGL 2 browser. First installation requires npm access or a populated cache. The app includes a local GloVe vocabulary. No credentials or model download are needed. Keep the server running. Local saves belong to the browser and origin, including port. Export JSON before switching environments.

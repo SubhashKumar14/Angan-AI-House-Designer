@@ -230,3 +230,37 @@ test('reject invalid turns, unknown furniture and rotations without space',()=>{
   assert.deepEqual(validate(p),[])
   assert.equal(rotateFurniture(p,'long').project,p)
 })
+
+test('single entrance keeps the sample pedestrian path off parking and garden',()=>{
+  const plans=generate(sample,{expanded:true})
+  assert.equal(plans.length,6)
+  for(const p of plans){
+    const f=p.floors[0]
+    const entries=f.openings.filter(o=>o.type==='door'&&f.walls.some(w=>w.id===o.wallId&&w.exterior))
+    assert.equal(entries.length,1)
+    const [entry]=entries, wall=f.walls.find(w=>w.id===entry.wallId)
+    const centre=wall.a[0]+entry.offset
+    for(const a of p.assets)
+      assert.ok(Math.abs(centre-a.x)+1e-8>=(entry.width+a.width)/2+.28,p.name)
+  }
+})
+test('unknown kitchen and unsupported apartment features fail validation',()=>{
+  assert.deepEqual(generate({...sample,kitchen:'unknown'}),[])
+  const [p]=generate(sample)
+  p.requirements.property=p.features.property='apartment'
+  assert.ok(validate(p).length)
+})
+test('narrow gallery approaches avoid both parking and garden edges',()=>{
+  for(const [width,depth] of [[9.144,13.716],[12.192,18.288]])
+    for(const bhk of [1,2,3,4]){
+      const plans=generate({...sample,width,depth,bhk,pooja:false,attached:1},{expanded:true})
+      for(const p of plans){
+        const f=p.floors[0]
+        for(const o of f.openings.filter(o=>o.type==='door')){
+          const w=f.walls.find(w=>w.id===o.wallId)
+          if(w.exterior)for(const a of p.assets)
+            assert.ok(Math.abs(w.a[0]+o.offset-a.x)+1e-7>=(o.width+a.width)/2+.28)
+        }
+      }
+    }
+})

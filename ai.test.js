@@ -153,3 +153,12 @@ test('unsupported diagonal facing needs explicit review',()=>{
   }
   assert.equal(parse('north-facing').requirements.facing,'north')
 })
+
+test('adjacent crore and lakh amounts are one budget but alternatives conflict',()=>{
+  for (const amount of ['1 crore 25 lakh','₹1 cr 25L','one crore 25 lakhs']){
+    const result=parse('40x60 2bhk '+amount)
+    assert.deepEqual(result.issues,[])
+    assert.equal(result.requirements.budget,12500000)
+  }
+  assert.ok(parse('40x60 2bhk 1 crore or 25 lakh').issues.some(x=>x.includes('budgets')))
+})

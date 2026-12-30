@@ -235,3 +235,20 @@ test('initial exterior keeps the complete plot and roof inside the viewport',()=
         }
     }
 })
+
+import {orbitLimits} from './view.js'
+test('large plots remain in front of the far plane in portrait orbit',()=>{
+  const plot={width:200,depth:200}
+  const {target,position}=exteriorPose(plot,5,.65)
+  const distance=position.distanceTo(target)
+  assert.ok(distance>350)
+  const {far,maxDistance}=orbitLimits(plot,distance)
+  assert.ok(maxDistance>=distance)
+  const camera=new T.PerspectiveCamera(42,.65,.045,far)
+  camera.position.copy(position).sub(target).setLength(maxDistance).add(target)
+  camera.lookAt(target)
+  camera.updateMatrixWorld()
+  for(const x of [0,200])for(const z of [0,200]){
+    assert.ok(new T.Vector3(x,0,z).project(camera).z<1)
+  }
+})

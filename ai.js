@@ -20,6 +20,9 @@ export function parse(input) {
       })
     .replace(/(?<=[a-z])-(?=[a-z])/g,' ')
     .replace(/\b(one|two|three|four|five|six|single|double)\b/g, w=>numbers[w])
+    // Combine adjacent crore and lakh components before checking competing budgets.
+    .replace(/(?<![.\d])(\d+)\s*(?:crores?|cr)\s+(\d{1,2}(?:\.\d+)?)\s*(?:lakhs?|lacs?|l)\b/g,
+      (_,crores,lakhs)=>(Number(crores)*100+Number(lakhs))+' lakh')
   function read(label, pattern, fallback, convert=m=>m[1]) {
     const values = [...new Set(Array.from(text.matchAll(pattern), convert))]
     if (values.length > 1) issues.push('Resolve conflicting '+label+'.')

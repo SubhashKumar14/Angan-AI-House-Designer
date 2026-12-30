@@ -1,4 +1,4 @@
-import {area,checkSnapshot} from '../model.js'
+import {area,checkSnapshot,price} from '../model.js'
 import './studio.css'
 import { parse,rank,semantic } from '../ai.js'
 import { generate,validate } from '../geometry.js'
@@ -24,11 +24,6 @@ export function mountUI(root,services){
   }
   const $=id=>root.querySelector('#'+id)
   const msg=t=>$('msg').textContent=t
-  function price(x,rate=x.cost.rate){
-    x.cost=services.estimate(x,rate,x.metadata.pricing||{})
-    if(!Number.isFinite(x.cost.total))throw Error('Invalid estimate')
-    return x
-  }
   const originals=new Map()
   function dirty(x){
     return originals.has(x)&&originals.get(x)!==JSON.stringify(x)
@@ -146,7 +141,7 @@ export function mountUI(root,services){
       if(![rate,r.width,r.depth,r.budget].every(n=>n>0)||Math.max(r.width,r.depth)>200)return msg('Enter positive dimensions up to 200 m, a budget and a rate.')
       if(r.floors!==1||r.balcony||r.property==='apartment'&&(r.parking||r.garden))return msg('Only single-storey plans without balconies are supported. Apartment units exclude private gardens and parking.')
       try{
-        const list=generate(r,{expanded:true}).filter(x=>!validate(x).length).map(x=>price(x,rate))
+        const list=generate(r,{expanded:true}).map(x=>price(x,rate))
         const eligible=rank(r,list)
         const form=e.target
         for(const field of form.elements)field.disabled=true
