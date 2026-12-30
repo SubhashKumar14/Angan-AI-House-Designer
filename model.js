@@ -17,6 +17,12 @@ export function checkSnapshot(p){
   requireValid(p.schemaVersion===1 && p.floors?.length===1 && p.metadata && p.features)
   requireValid([p.plot.width,p.plot.depth].every(n=>positive(n)&&n<=200))
   requireValid(positive(p.requirements.budget)&&positive(p.cost.rate))
+  const r=p.requirements
+  requireValid(['house','villa','apartment'].includes(r.property))
+  requireValid(['open','closed'].includes(r.kitchen))
+  requireValid(r.property!=='apartment'||(!r.parking&&!r.garden))
+  requireValid(['north','south','east','west'].includes(r.facing)&&p.plot.facing===r.facing)
+  list(p.stairs,0)
   const f=p.floors[0]
   list(f.rooms,50)
   list(f.walls,400)
@@ -30,8 +36,11 @@ export function checkSnapshot(p){
     requireValid([item.width,item.depth].every(positive)&&[item.x,item.z].every(Number.isFinite))
   for(const o of f.openings)
     requireValid(['door','window'].includes(o.type)&&[o.offset,o.width,o.height,o.sill].every(Number.isFinite))
-  for(const wall of f.walls)
-    requireValid([wall.inside,wall.outside].every(c=>/^#[0-9a-f]{6}$/i.test(c)))
+  const colour=c=>typeof c==='string'&&/^#[0-9a-f]{6}$/i.test(c)
+  for(const wall of f.walls){
+    requireValid(colour(wall.inside)&&colour(wall.outside))
+    if(wall.defaults!=null)requireValid(colour(wall.defaults.inside)&&colour(wall.defaults.outside))
+  }
   for(const room of f.rooms) list(room.polygon,4)
 }
 

@@ -7,7 +7,7 @@ A local, conceptual single-storey home planner. Seek licensed architectural, str
 Install Git and Node 24 in your chosen environment. Run these commands in a fresh directory. Keep separate checkouts for Windows and WSL so native dependencies match the operating system.
 
 ```sh
-git clone --branch feature/studio-v2 https://github.com/SubhashKumar14/Angan-AI-House-Designer.git
+git clone --branch integration/capstone https://github.com/SubhashKumar14/Angan-AI-House-Designer.git
 cd Angan-AI-House-Designer
 npm ci
 npm test
@@ -56,3 +56,5 @@ On save, the app rereads the local library. If another tab has already changed t
 Select **Build in 3D** to review the site, floor slab, walls, openings, furniture, grounds and roof. Use the arrows to step through the model or replay the sequence. Reduced-motion mode starts paused. The sequence illustrates the design and does not estimate construction time.
 
 Open **Add furniture** in Studio to place a bed, sofa or kitchen counter in a room. Select an existing piece to remove it. Placement checks space and doorway approaches. In Costs, enable **Include placed furniture** to price each type by count. Use only the extra installed amount above your base quote. Enter zero for included items and leave unknown rates blank. Switching this option off excludes purchases. See [pricing notes](cost/README.md).
+
+[Release audit and original vision gaps](docs/release-audit.md)

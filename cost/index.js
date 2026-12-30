@@ -80,8 +80,9 @@ export function estimate(project,rate,options={}){
     if(typeof id!=='string'||!id.trim()||seen.has(id)) throw new Error('Missing or duplicate upgrade ID')
     seen.add(id)
     if(price==null){unpriced.push(name);continue}
-    const amount=money((check(price,'unit price')-check(includedPrice,'included price'))*check(quantity,'quantity'))
-    if(amount<0) throw new Error('Quote a revised base for below-baseline substitutions')
+    const difference=check(price,'unit price')-check(includedPrice,'included price')
+    if(difference<0) throw new Error('Quote a revised base for below-baseline substitutions')
+    const amount=money(difference*check(quantity,'quantity'))
     items.push({id,name,amount,optional:item.optional===true})
     upgrades+=amount
   }

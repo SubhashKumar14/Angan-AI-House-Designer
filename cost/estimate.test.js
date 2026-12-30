@@ -111,3 +111,9 @@ test('Furniture is opt-in, grouped by type and charged once including scenario c
   furnitureRates.bed=-1
   assert.throws(()=>estimate(p,1000,opts),/bed unit price/)
 })
+
+test('below-base substitutions are rejected before rupee rounding',()=>{
+  const p=home()
+  p.upgrades=[{id:'switch',price:10,includedPrice:10.25}]
+  assert.throws(()=>estimate(p,1000),/revised base/)
+})

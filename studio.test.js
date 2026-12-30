@@ -22,7 +22,12 @@ import {checkSnapshot} from './model.js'
 test('restore accepts v1 geometry and rejects malformed imports before display',()=>{
   const p=price(generate(parse('40x60 ft 3BHK house 40 lakh parking garden').requirements)[0],22000)
   checkSnapshot(JSON.parse(JSON.stringify(p)))
-  for(const change of [x=>x.schemaVersion=2,x=>x.assets[0].width='3',x=>x.cost.rate=-1,
+  for(const change of [x=>x.schemaVersion=2,x=>x.plot.facing='west',
+    x=>x.stairs=[{}],x=>x.features.property=x.requirements.property='castle',
+    x=>x.features.kitchen=x.requirements.kitchen='unknown',
+    x=>x.features.property=x.requirements.property='apartment',
+    x=>x.floors[0].walls[0].defaults={inside:'red',outside:'#aa0000'},
+    x=>x.assets[0].width='3',x=>x.cost.rate=-1,
     x=>x.floors[0].walls[0].inside='red',x=>x.floors[0].openings[0].offset=null]){
     const x=structuredClone(p)
     change(x)
