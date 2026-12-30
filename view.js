@@ -1,4 +1,5 @@
 import {swatch,gable} from './finishes.js'
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 
@@ -201,6 +202,7 @@ export function mount(container,project,onSelect=()=>{},{batch=true}={}) {
   sun.shadow.mapSize.set(1024,1024)
   sun.shadow.normalBias=.025
   scene.add(sun,sun.target)
+  const cushion=new RoundedBoxGeometry(1,1,1,2,.14)
   const cube=new T.BoxGeometry(), foliage=new T.DodecahedronGeometry(.5)
   const palette=new Map(), faces=new Map(), solids=[], roofGroup=new T.Group()
   const stages=Array.from({length:6},()=>new T.Group())
@@ -360,21 +362,47 @@ export function mount(container,project,onSelect=()=>{},{batch=true}={}) {
     furniture.add(group)
     layer=group
     solids.push(solid)
-    const bed=type==='bed', sofa=type==='sofa'
-    box(x,y*.38,z,w,y*.76,d,sofa?'#517b74':oak)
-    box(x,y*.88,z,w,y*.24,d,sofa?'#79a59b':ivory)
-    if(type==='counter'){
+    const pad=(...args)=>box(...args,group,cushion)
+    const walnut='#73452e', linen='#e8d9bf', teal='#426d69'
+    if(type==='bed'||type==='sofa'){
+      for(const i of [-1,1])for(const j of [-1,1])
+        box(i*w*.41,y*.07,j*d*.44,w*.08,y*.14,d*.045,walnut)
+    }
+    if(type==='sofa'){
+      // The long local axis spans the seats. Turning the parent rotates every detail.
+      box(0,y*.24,0,w*.96,y*.2,d*.98,teal)
+      for(const sign of [-1,1]){
+        pad(0,y*.49,sign*d*.445,w,y*.45,d*.11,teal)
+        pad(w*.1,y*.435,sign*d*.195,w*.79,y*.19,d*.382,'#7ba29b')
+        pad(-w*.355,y*.65,sign*d*.195,w*.27,y*.69,d*.385,teal)
+        pad(-w*.14,y*.7,sign*d*.265,w*.15,y*.37,d*.18,sign===1?'#cb7952':linen)
+      }
+    }else if(type==='bed'){
+      box(0,y*.34,0,w,y*.4,d,walnut)
+      box(0,y*.99,-d*.474,w,y*1.65,d*.052,walnut)
+      pad(0,y*1.32,-d*.435,w*.94,y*.87,d*.028,linen)
+      pad(0,y*.74,d*.025,w*.98,y*.4,d*.94,ivory)
+      pad(0,y*1.07,-d*.294,w*.79,y*.28,d*.19,ivory)
+      pad(0,y*.99,d*.159,w,y*.16,d*.68,'#698997')
+      pad(0,y*1.1,-d*.137,w,y*.08,d*.08,'#b3cacf')
+      pad(0,y*1.1,d*.315,w,y*.08,d*.15,'#ce8456')
+    }else if(type==='counter'){
+      box(0,y*.06,0,w*.82,y*.12,d*.93,walnut)
+      box(0,y*.51,0,w*.90,y*.78,d*.97,walnut)
+      for(const sign of [-1,1])for(const j of [-1,0,1]){
+        box(sign*w*.468,y*.51,j*d*.32,w*.036,y*.764,d*.31,oak)
+        box(sign*w*.49,y*.8,j*d*.32,w*.02,y*.025,d*.14,metal)
+      }
+      box(0,y*.95,0,w,y*.1,d,ivory)
       box(x,y+.01,z-d*.23,w*.66,.025,d*.31,metal)
       box(x,y+.03,z-d*.23,w*.54,.02,d*.23,stone)
-      box(x-w*.28,y+.15,z-d*.23,.04,.3,.04,metal)
-      box(x-w*.18,y+.3,z-d*.23,w*.25,.04,.04,metal)
+      box(x-w*.38,y+.15,z-d*.23,.04,.3,.04,metal)
+      box(x-w*.23,y+.3,z-d*.23,w*.35,.04,.04,metal)
       box(x,y+.025,z+d*.24,w*.78,.04,d*.32,metal)
       for(const sign of [-1,1])box(x+w*sign*.19,y+.05,z+d*.24,w*.21,.01,d*.1,stone)
-    }
-    if(bed||sofa){
-      box(x,y,z-d*.44,w,.57,d*.12,sofa?'#517b74':oak)
-      for(const sign of [-1,1]) box(x+w*sign*.24,y+.09,z-d*.27,w*.4,.18,d*.23,ivory)
-      if(bed) box(x,y+.02,z+d*.21,w+.015,.045,d*.58,'#73969e')
+    }else{
+      box(x,y*.38,z,w,y*.76,d,oak)
+      box(x,y*.88,z,w,y*.24,d,ivory)
     }
   }
   const batches=batch?batchDetails(scene,new Set([...stages,roofGroup,...leaves])):[]
@@ -563,6 +591,7 @@ export function mount(container,project,onSelect=()=>{},{batch=true}={}) {
       controls.dispose()
       sun.shadow.dispose()
       batches.forEach(m=>m.dispose())
+      cushion.dispose()
       cube.dispose()
       foliage.dispose()
       textures.forEach(t=>t.dispose())
