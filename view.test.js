@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {sections,blocked,roomPose} from './view.js'
+import {sections,blocked,roomPose,exteriorPose} from './view.js'
 
 const wall={a:[0,0],b:[5,0],height:3,thickness:.2,id:'a'}
 const door={type:'door',height:2.1,width:1,offset:2,wallId:'a'}
@@ -218,4 +218,20 @@ test('guided visits frame furniture from a clear position and preserve free walk
   assert.equal(walk.x,2)
   assert.deepEqual(roomPose(room,{walls:[]},solids,true),walk)
   assert.equal(roomPose(room,floor,[{x:2,z:2,w:4,d:4,angle:0}],true),undefined)
+})
+
+test('initial exterior keeps the complete plot and roof inside the viewport',()=>{
+  for(const [width,depth] of [[12.192,18.288],[8,24],[24,10]])
+    for(const aspect of [.65,1,1.4,2]){
+      const camera=new T.PerspectiveCamera(42,aspect,.045,350)
+      const {position,target}=exteriorPose({width,depth},5,aspect)
+      camera.position.copy(position)
+      camera.lookAt(target)
+      camera.updateMatrixWorld()
+      for(const x of [-.45,width+.45])for(const z of [-.45,depth+.45])
+        for(const y of [-.1,5]){
+          const point=new T.Vector3(x,y,z).project(camera)
+          assert.ok(Math.abs(point.x)<.92 && Math.abs(point.y)<.92 && Math.abs(point.z)<1)
+        }
+    }
 })
