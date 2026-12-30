@@ -179,13 +179,17 @@ export function studio({page,$,msg,p,change,capture}){
         for(const w of floor().walls)for(const s of ['inside','outside'])
           if(w[s+'Finish'])viewer.paint(w.id,s,w[s],w[s+'Finish'])
       }
-      action(viewer)
+      const status=action(viewer)
       if(stopAssembly){
         $('hint').textContent='Use the slider or arrows to inspect each stage. Drag to orbit. This is a visual sequence only.'
         return
       }
       viewer.roof(roof);snapshot()
-      $('hint').textContent='Select a wall to paint · Drag to look · Walk with WASD · R resets · Esc exits · Touch: move on left third, look on right'
+      if(status===false){
+        $('hint').textContent='No clear camera position. Try another room or move furniture.'
+        return
+      }
+      $('hint').textContent=(typeof status==='string'?status+' · ':'')+'Select a wall to paint · Drag to look · Walk with WASD · R resets · Esc exits · Touch: move on left third, look on right'
     }catch{if(token===epoch && $('stage')){capture(null);$('stage').style.height='';draw();msg('3D unavailable. Check WebGL 2 and local resources.')}}
   }
   $('resize').onclick=()=>resizeRooms(p,commit)
@@ -218,7 +222,14 @@ export function studio({page,$,msg,p,change,capture}){
   $('orbit').onclick=()=>scene(v=>v.orbit())
   $('walk').onclick=()=>scene(v=>v.walk())
   $('roof').onclick=()=>scene(v=>{roof=!roof;v.orbit(!roof);v.roof(roof)})
-  $('rooms').onchange=e=>scene(v=>v.guide(e.target.value))
+  $('rooms').onchange=e=>{
+    const select=e.currentTarget
+    const id=select.value
+    if(!id)return
+    const label=select.selectedOptions[0].textContent
+    select.value=''
+    scene(v=>v.guide(id)?'Last visit · '+label:false)
+  }
   refresh();draw()
   return clear
 }

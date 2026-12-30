@@ -51,7 +51,12 @@ def exercise(page):
     click("#walk")
     page.keyboard.press("w")
     page.keyboard.press("Escape")
-    page.select_option("#rooms", index=1)
+    for _ in range(2):
+        page.select_option("#rooms", "bed1")
+        page.wait_for_function("document.querySelector('#hint').textContent.includes('Last visit · Bedroom 1')")
+        assert page.input_value("#rooms") == ""
+        assert page.evaluate("document.activeElement.tagName") == "CANVAS"
+        page.keyboard.press("Escape")
     click("#cost")
     page.check("#add0")
     page.fill("[name=unit0]", "2500")
