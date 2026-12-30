@@ -320,3 +320,50 @@ export function edit(project,{id,...changes}){
   const errors=validate(next)
   return {project:errors.length?project:next,errors}
 }
+
+// Slide a rectangular room boundary and all its connected collinear pieces.
+// Furniture is fixed in world coordinates. The caller reprices accepted edits.
+export function movePartition(project,wallId,delta){
+  const reject=message=>({project,errors:[message]})
+  if(!Number.isFinite(delta)||!mm(delta))return reject('Enter a shift of at least 1 mm')
+  const initial=validate(project)
+  if(initial.length)return {project,errors:initial}
+  const next=structuredClone(project), f=next.floors[0]
+  const target=f.walls.find(w=>w.id===wallId)
+  if(!target||target.exterior)return reject('Select an interior partition')
+  const axis=target.a[0]===target.b[0]?0:1
+  const line=target.a[axis], destination=mm(line+delta)
+  const pieces=f.walls.filter(w=>w.a[axis]===line&&w.b[axis]===line)
+  const rooms=new Set(target.rooms)
+  // At a T junction, a single room side can meet several neighbouring rooms.
+  // Opposite sides of an uninterrupted perpendicular wall are independent.
+  let previous
+  do{
+    previous=rooms.size
+    for(const w of pieces)if(w.rooms.some(id=>rooms.has(id))){
+      if(w.exterior)return reject('The partition meets a fixed exterior edge')
+      for(const id of w.rooms)rooms.add(id)
+    }
+  }while(rooms.size!==previous)
+  for(const room of f.rooms){
+    if(!rooms.has(room.id))continue
+    for(const point of room.polygon)if(point[axis]===line)point[axis]=destination
+    if(room.polygon[0][axis]>=room.polygon[2][axis])return reject('Shift crosses another wall')
+    // Do not allow a large shift to jump over an item and change its room.
+    const old=project.floors[0].rooms.find(r=>r.id===room.id)
+    if(f.furniture.some(item=>overlap(box(item),bounds(old))&&!overlap(box(item),bounds(room))))
+      return reject('Move furniture away from the partition first')
+  }
+  const rebuilt=new Map(segments(f.rooms).map(w=>[w.id,w]))
+  if(rebuilt.size!==f.walls.length)return reject('Shift changes room adjacency')
+  for(const wall of f.walls){
+    const updated=rebuilt.get(wall.id)
+    if(!updated)return reject('Shift changes room adjacency')
+    const ratio=length(updated)/length(wall)
+    for(const o of f.openings)if(o.wallId===wall.id)o.offset*=ratio
+    wall.a=updated.a
+    wall.b=updated.b
+  }
+  const errors=validate(next)
+  return {project:errors.length?project:next,errors}
+}

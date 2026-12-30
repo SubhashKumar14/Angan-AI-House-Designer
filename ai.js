@@ -43,7 +43,7 @@ export function parse(input) {
   if (floors!==1) issues.push('Only single-storey layouts are available.')
   const requirements = {
     width,depth,budget,bhk,baths,attached,floors,
-    property:read('property types',/\b(house|villa|apartment|flat)\b/g,'house',m=>m[1]==='flat'?'apartment':m[1]),
+    property:read('property types',/\b(house|villa|apartment|flat(?!\s+roof))\b/g,'house',m=>m[1]==='flat'?'apartment':m[1]),
     facing:read('directions',/\b(north|south|east|west)\b/g,'east'),
     kitchen:read('kitchen types',/\b(open|closed|separate|enclosed)(?: plan)? kitchen/g,'closed',m=>m[1]==='open'?'open':'closed'),
     style:read('styles',/\b(modern|traditional|contemporary|minimalist|colonial|rustic)\b/g,''),
@@ -90,9 +90,34 @@ function area(poly) {
   },0))/2
 }
 
+// Explicit placement and roof cues are optional preferences, never eligibility rules.
+function designPreferences(brief) {
+  const text=brief.toLowerCase().replace(/[-\s]+/g,' ')
+  const cues={living:new Set(),roof:new Set()}
+  const pattern=/\b(?:(front|rear|back)(?: facing)? (?:living|lounge)|(?:living(?: room| area)?|lounge) (?:at |on |in |towards? )?(?:the )?(front|rear|back)|(flat|gabled?) roof(?:ed)?)\b/g
+  for(const m of text.matchAll(pattern)){
+    if(/\b(?:no|not|without|avoid)(?: a| the)? $/.test(text.slice(0,m.index))) continue
+    if(m[3]) cues.roof.add(m[3]==='flat'?'flat':'gable')
+    else cues.living.add((m[1]||m[2])==='front'?'front':'rear')
+  }
+  // Contradictory requests leave that criterion unweighted.
+  return Object.entries(cues).filter(([,v])=>v.size===1).map(([key,v])=>[key,[...v][0]])
+}
+
+function livingPosition(rooms) {
+  const living=rooms.find(room=>room.type==='living')
+  if(!living) return 'unknown'
+  const bounds=room=>room.polygon.map(point=>point[1])
+  const depths=rooms.flatMap(bounds)
+  const near=Math.abs(Math.min(...bounds(living))-Math.min(...depths))<.01
+  const far=Math.abs(Math.max(...bounds(living))-Math.max(...depths))<.01
+  return near && far?'full depth':near?'front':far?'rear':'interior'
+}
+
 // Optional similarities are precomputed normalized [0,1] scores indexed by project id.
 // Weights are design hypotheses, never confidence estimates.
-export function rank(r,projects,similarities=new Map()) {
+export function rank(r,projects,similarities=new Map(),{brief=""}={}) {
+  const cues=designPreferences(brief)
   const accepted=[], rejected=[]
   for (const project of projects) {
     const reasons=conflicts(r,project)
@@ -105,7 +130,18 @@ export function rank(r,projects,similarities=new Map()) {
     const matches=wants.filter(key=>r[key]===f[key])
     const embedding=similarities?.get?.(project.id)
     const semantic=Number.isFinite(embedding) && embedding>=0 && embedding<=1
-    const preference=semantic?embedding:matches.length/Math.max(1,wants.length)
+    let preference=semantic?embedding:matches.length/Math.max(1,wants.length)
+    if(cues.length){
+      let hits=0
+      for(const [key,wanted] of cues){
+        const actual=key==='living'?livingPosition(floor.rooms):project.roof?.type??'unknown'
+        const label=key==='living'?'Living room':'Roof'
+        if(actual===wanted) hits++
+        reasons.push(label+': '+actual+(actual===wanted?' (matches)':' (requested '+wanted+')'))
+      }
+      // Retain the 30-point preference cap. Allocate 20 to explicitly requested details.
+      preference=(preference+2*hits/cues.length)/3
+    }
     const savings=1-project.cost.total/r.budget
     const rooms=floor.rooms
     const coverage=Math.min(1,rooms.reduce((n,room)=>n+area(room.polygon),0)/(r.width*r.depth))

@@ -94,3 +94,25 @@ test('common and attached counts sum unless a total is given',()=>{
   }
   assert.ok(parse('3bhk 40x60 60L 2 baths, 2 attached plus 1 common bath').issues.length)
 })
+
+test('explicit design cues use room edges and roof type, never project titles',()=>{
+  const room=(type,z)=>({type,polygon:[[0,z],[4,z],[4,z+3],[0,z+3]]})
+  const front={...p,id:'a',name:'Rear',roof:{type:'flat'},
+    floors:[{rooms:[room('living',0),room('bedroom',3)]}]}
+  const rear={...p,id:'b',name:'Front',roof:{type:'gable',rise:1},
+    floors:[{rooms:[room('living',3),room('bedroom',0)]}]}
+  const list=[front,rear]
+  const pick=brief=>rank(r,list,null,{brief}).accepted[0]
+  assert.equal(pick('living room at the back and gabled roof').project.id,'b')
+  assert.ok(pick('rear lounge').reasons.includes('Living room: rear (matches)'))
+  assert.ok(pick('front living and flat roof').reasons.includes('Roof: flat (matches)'))
+  assert.deepEqual(pick('front garden; avoid a gable roof'),rank(r,list).accepted[0])
+  assert.deepEqual(pick('rear lounge or front living'),rank(r,list).accepted[0])
+  const limited=rank(r,[front,{...rear,cost:{total:r.budget+1}}],null,{brief:'rear living'})
+  assert.equal(limited.rejected.length,1)
+  assert.ok(limited.accepted[0].reasons.includes('Living room: front (requested rear)'))
+})
+test('flat roof does not switch property type to apartment',()=>{
+  assert.equal(parse('3bhk flat-roof house').requirements.property,'house')
+  assert.equal(parse('3bhk flat with flat roof').requirements.property,'apartment')
+})

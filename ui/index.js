@@ -119,7 +119,7 @@ export function mountUI(root,services){
         const scores=await semantic(brief,eligible.accepted.map(x=>x.project))
         if(!form.isConnected)return
         $('run').disabled=false
-        const {accepted,rejected}=scores.size?rank(r,list,scores):eligible
+        const {accepted,rejected}=rank(r,list,scores,{brief})
         if(!accepted.length)return msg(rejected.length?'No compatible home. '+rejected[0].reasons.join(' · ')+'. Lowest estimate '+money(Math.min(...list.map(x=>x.cost.total)))+'. Review optional rooms or budget.':'No valid plan. Check 1–4 bedrooms, 1–5 baths and attached count. Try automatic home dimensions or a larger plot.')
         if(!replaceOptions())return
         choices=accepted;p=null;preview=null;compare()

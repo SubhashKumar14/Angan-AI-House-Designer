@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {generate,validate,edit} from './geometry.js'
+import {generate,validate,edit,movePartition} from './geometry.js'
 
 const sample={width:12.192,depth:18.288,bhk:3,baths:2,attached:2,pooja:true,
   garden:true,parking:true,elderly:true,kitchen:'open',facing:'east'}
@@ -108,4 +108,49 @@ test('open kitchens and narrow suites retain clear approaches across all gallery
       assert.deepEqual(validate(p),[])
     }
   }
+})
+
+test('partition moves preserve topology, materials, wall selection and the fixed footprint',()=>{
+  for(const p of generate(sample,{expanded:true})){
+    const f=p.floors[0]
+    for(const w of f.walls)w.insideFinish='timber'
+    const original=structuredClone(p)
+    const moved=f.walls.filter(w=>!w.exterior).map(w=>movePartition(p,w.id,.05)).filter(r=>!r.errors.length)
+    assert.ok(moved.length>0,p.name)
+    for(const {project:q} of moved){
+      const next=q.floors[0]
+      assert.deepEqual(validate(JSON.parse(JSON.stringify(q))),[])
+      assert.deepEqual(next.relationships,f.relationships)
+      assert.deepEqual(next.walls.map(w=>w.id),f.walls.map(w=>w.id))
+      assert.ok(next.walls.every(w=>w.insideFinish==='timber'))
+      assert.deepEqual(next.furniture,f.furniture)
+      assert.deepEqual(q.roof,p.roof)
+      assert.notDeepEqual(next.rooms,f.rooms)
+      assert.deepEqual(next.openings.map(o=>o.wallId),f.openings.map(o=>o.wallId))
+    }
+    assert.deepEqual(p,original)
+  }
+})
+test('unsuitable shifts leave the input unchanged',()=>{
+  const p=generate(sample)[0], original=structuredClone(p)
+  const walls=p.floors[0].walls
+  const id=walls.find(w=>!w.exterior).id
+  for(const [key,dx] of [[id,0],[id,NaN],[id,100],[id,-100],['missing',.1],[walls.find(w=>w.exterior).id,.1]]){
+    const result=movePartition(p,key,dx)
+    assert.ok(result.errors.length)
+    assert.equal(result.project,p)
+  }
+  assert.deepEqual(p,original)
+})
+
+test('fixed area, resized quoted face and price survive partition movement',async()=>{
+  const {estimate}=await import('./cost/index.js')
+  const p=generate(sample)[0]
+  p.floors[0].walls.find(w=>w.id==='wall-living-1').insideFinish='brick'
+  const result=movePartition(p,'wall-living-bed2-2',.05)
+  assert.deepEqual(result.errors,[])
+  const quote=x=>estimate(x,22000,{brickRate:1000})
+  const old=quote(p), revised=quote(result.project)
+  assert.equal(old.base,revised.base)
+  assert.equal(revised.total-old.total,150)
 })

@@ -77,6 +77,36 @@ export function compactWall(geometry){
   geometry.addGroup(last.start,last.count,5)
 }
 
+// The first room follows the clockwise wall direction, the second sees its back.
+// Recompute from current geometry so partition edits never reuse old poses.
+export function wallPose(floor,id,side,solids,aspect=1){
+  const wall=floor.walls.find(w=>w.id===id)
+  if(!wall||!['inside','outside'].includes(side))return null
+  const back=side==='outside', sign=back?-1:1
+  const external=back&&wall.exterior
+  const room=floor.rooms.find(r=>r.id===wall.rooms[back?1:0])
+  if(!external&&!room)return null
+  const [ax,az]=wall.a, dx=wall.b[0]-ax, dz=wall.b[1]-az
+  const width=Math.hypot(dx,dz)
+  if(!width)return null
+  const tx=ax+dx/2,tz=az+dz/2
+  const b=external?null:bounds(room.polygon)
+  const size=Math.max(wall.height,width/Math.max(.25,aspect))
+  const ideal=size*.96+wall.thickness/2
+  const limit=b?Math.min(ideal,(dx?b.d:b.w)-.32):ideal
+  for(let distance=limit;distance>.32;distance-=.12){
+    for(const shift of [0,-.14,.14,-.28,.28,-.42,.42]){
+      const x=tx-sign*distance*dz/width+shift*dx
+      const z=tz+sign*distance*dx/width+shift*dz
+      if(b&&(Math.abs(x-b.x)>b.w/2-.25||Math.abs(z-b.z)>b.d/2-.25))continue
+      if(blocked(solids,x,z))continue
+      const fov=2*Math.atan(.56*size/(distance-wall.thickness/2))*180/Math.PI
+      return {x,z,y:wall.height/2,yaw:Math.atan2(x-tx,z-tz),fov:clamp(fov,48,100)}
+    }
+  }
+  return null
+}
+
 export function mount(container,project,onSelect=()=>{},{batch=true}={}) {
   const floor = project.floors[0], plot = project.plot
   const {x:cx,z:cz,w,d} = bounds(project.roof.polygon)
@@ -274,12 +304,13 @@ export function mount(container,project,onSelect=()=>{},{batch=true}={}) {
   controls.maxDistance=120
   const draw=()=>renderer.render(scene,camera)
   const keys=new Set(), events=new AbortController(), ray=new T.Raycaster()
-  let stick, look, down, roomId, frame, last, walking=false
+  let stick, look, down, roomId, frame, last, walking=false, inspecting=false
   function orbit(){
     keys.clear()
     stick=look=down=null
     controls.enabled=true
     walking=false
+    inspecting=false
     leaves.forEach(leaf=>leaf.visible=true)
     renderer.shadowMap.needsUpdate=true
     camera.fov=42
@@ -290,6 +321,24 @@ export function mount(container,project,onSelect=()=>{},{batch=true}={}) {
     controls.update()
     draw()
   }
+  function focusWall(id,side){
+    const pose=wallPose(floor,id,side,solids,camera.aspect)
+    if(!pose)return false
+    keys.clear()
+    stick=look=down=null
+    inspecting=true
+    walking=false
+    controls.enabled=false
+    leaves.forEach(leaf=>leaf.visible=true)
+    renderer.shadowMap.needsUpdate=true
+    camera.position.set(pose.x,pose.y,pose.z)
+    camera.rotation.set(0,pose.yaw,0,'YXZ')
+    camera.fov=pose.fov
+    camera.updateProjectionMatrix()
+    canvas.focus({preventScroll:true})
+    draw()
+    return true
+  }
   function guide(id){
     const room=floor.rooms.find(r=>r.id===id)??floor.rooms.find(r=>/living/i.test(r.type))??floor.rooms[0]
     const b=bounds(room.polygon)
@@ -297,6 +346,7 @@ export function mount(container,project,onSelect=()=>{},{batch=true}={}) {
       const x=b.x+u*b.w,z=b.z+v*b.d
       if(blocked(solids,x,z)) continue
       roomId=room.id
+      inspecting=false
       walking=true
       leaves.forEach(leaf=>leaf.visible=false)
       renderer.shadowMap.needsUpdate=true
@@ -331,6 +381,7 @@ export function mount(container,project,onSelect=()=>{},{batch=true}={}) {
   }
   function listen(event,fn){canvas.addEventListener(event,fn,{signal:events.signal})}
   listen('keydown',e=>{
+    if(inspecting&&e.key==='Escape')return orbit()
     if(!walking||e.ctrlKey||e.metaKey||e.altKey) return
     const k=e.key.toLowerCase()
     if(k==='escape') orbit()
@@ -345,9 +396,9 @@ export function mount(container,project,onSelect=()=>{},{batch=true}={}) {
   listen('blur',()=>{keys.clear();stick=look=down=null})
   listen('pointerdown',e=>{
     canvas.focus({preventScroll:true})
-    if(walking){
+    if(walking||inspecting){
       canvas.setPointerCapture(e.pointerId)
-      if(e.pointerType==='touch'&&e.offsetX<canvas.clientWidth/3){
+      if(walking&&e.pointerType==='touch'&&e.offsetX<canvas.clientWidth/3){
         stick={id:e.pointerId,x:e.clientX,y:e.clientY}
         return
       }
@@ -356,7 +407,7 @@ export function mount(container,project,onSelect=()=>{},{batch=true}={}) {
     down=[e.clientX,e.clientY]
   })
   listen('pointermove',e=>{
-    if(!walking)return
+    if(!walking&&!inspecting)return
     if(stick?.id===e.pointerId){
       stick.f=(stick.y-e.clientY)/48
       stick.r=(e.clientX-stick.x)/48
@@ -401,7 +452,7 @@ export function mount(container,project,onSelect=()=>{},{batch=true}={}) {
   orbit()
   controls.addEventListener('change',draw)
   return {
-    orbit,guide,walk:()=>guide(),
+    orbit,guide,focusWall,walk:()=>guide(),
     stats(){
       const {calls,triangles}=renderer.info.render
       const {geometries,textures}=renderer.info.memory

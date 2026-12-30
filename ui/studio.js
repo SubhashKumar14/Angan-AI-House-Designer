@@ -1,3 +1,4 @@
+import {resizeRooms} from '../partitions.js'
 import {estimate} from '../cost/index.js'
 import {edit} from '../geometry.js'
 import {plan,schedule,esc,money,inputs,read} from './views.js'
@@ -9,14 +10,14 @@ export function studio({page,$,msg,p,change,capture}){
   const options=items=>items.map(o=>`<option value="${esc(o.id)}">${esc(o.name||o.type+' · '+o.id)}</option>`).join('')
   page(`<small>04 / DESIGN STUDIO</small>
     <div class="bar"><input id="name" aria-label="Project name" value="${esc(p.name)}"><button id="undo">Undo</button><button id="redo">Redo</button>
-    <button id="plan">Floor plan</button><button id="orbit">Exterior</button><button id="walk">Walk</button><button id="roof">Toggle roof</button>
+    <button id="plan">Floor plan</button><button id="resize">Resize rooms</button><button id="orbit">Exterior</button><button id="walk">Walk</button><button id="roof">Toggle roof</button>
     <select id="rooms" aria-label="Visit room"><option value="">Visit room…</option>${options(floor().rooms)}</select></div>
     <div class="work"><article><h2>Layout</h2><select id="item" aria-label="Object">${options(objects())}</select>
     <form id="edit"></form><p>Metres from the plot origin or along the wall to the opening centre.</p>
     <details><summary>Room schedule</summary><div id="schedule"></div></details></article>
     <div><div id="stage"></div><p id="hint"></p></div>
     <article><h2>Materials</h2><label>Wall face<select id="wall">${floor().walls.map((w,i)=>['inside','outside'].map(side=>`<option value="${i}:${side}">${esc(w.id)} · ${w.exterior?side:esc(w.rooms[side==='inside'?0:1])}</option>`).join('')).join('')}</select></label>
-    <label>Wall colour<input id="color" type="color"></label><div class="bar">${['#f5ead6','#cd8766','#70856c','#35494c'].map(c=>`<button aria-label="Colour ${c}" data-color="${c}" style="background:${c}"></button>`).join('')}</div>
+    <button id="focusWall">Inspect face in 3D</button><label>Wall colour<input id="color" type="color"></label><div class="bar">${['#f5ead6','#cd8766','#70856c','#35494c'].map(c=>`<button aria-label="Colour ${c}" data-color="${c}" style="background:${c}"></button>`).join('')}</div>
     <label>Finish<select id="finish"><option>plain</option><option>bands</option><option>brick</option><option>timber</option><option>stone</option></select></label>
     <p id="impact" role="status"></p><p>Set additional finish rates in Costs. Colour changes alone are free.</p><div class="bar"><button class="primary" id="paint">Apply</button><button id="reset">Default</button></div></article></div>
     <div id="total"></div>`)
@@ -121,6 +122,12 @@ export function studio({page,$,msg,p,change,capture}){
       $('hint').textContent='Select a wall to paint · Drag to look · Walk with WASD · R resets · Esc exits · Touch: move on left third, look on right'
     }catch{if(token===epoch||!viewer){draw();msg('3D unavailable. Check WebGL 2 and local resources.')}}
   }
+  $('resize').onclick=()=>resizeRooms(p,commit)
+  $('focusWall').onclick=()=>scene(v=>{
+    const [i,side]=selection()
+    const ok=v.focusWall(floor().walls[i].id,side)
+    msg(ok?'Inspecting the selected face. Drag to look around. Escape returns to exterior.':'No clear viewpoint. Choose another wall face.')
+  })
   $('plan').onclick=draw
   $('orbit').onclick=()=>scene(v=>v.orbit())
   $('walk').onclick=()=>scene(v=>v.walk())

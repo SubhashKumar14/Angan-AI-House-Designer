@@ -86,3 +86,33 @@ test('two wall draws retain original inside and outside picks',()=>{
     assert.equal(ray.intersectObject(mesh)[0].face.materialIndex,z<0?5:0)
   }
 })
+
+import {wallPose} from './view.js'
+function divider(z){
+  return {
+    walls:[{...wall,a:[0,z],b:[5,z],rooms:['a','b']}],
+    rooms:[{id:'a',polygon:[[0,z],[5,z],[5,8],[0,8]]},
+      {id:'b',polygon:[[0,0],[5,0],[5,z],[0,z]]}]
+  }
+}
+test('inspection uses correct room after partition movement and avoids furniture',()=>{
+  for(const z of [2,5]){
+    const floor=divider(z)
+    const inside=wallPose(floor,'a','inside',[])
+    const outside=wallPose(floor,'a','outside',[])
+    assert.ok(inside.z>z&&inside.z<8&&outside.z<z&&outside.z>0)
+    assert.equal(inside.yaw,0)
+    assert.equal(Math.abs(outside.yaw),Math.PI)
+    const furniture=[{x:inside.x,z:inside.z,w:1,d:1,angle:0}]
+    const shifted=wallPose(floor,'a','inside',furniture)
+    assert.equal(blocked(furniture,shifted.x,shifted.z),false)
+    assert.ok(shifted.z>z)
+  }
+})
+test('exterior and unavailable wall inspection',()=>{
+  const floor={walls:[{...wall,exterior:true,rooms:['a']}],rooms:[]}
+  assert.ok(wallPose(floor,'a','outside',[]).z<0)
+  assert.equal(wallPose(floor,'removed','outside',[]),null)
+  const solid={x:2.5,z:4,w:10,d:10,angle:0}
+  assert.equal(wallPose(divider(3),'a','inside',[solid]),null)
+})
