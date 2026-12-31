@@ -46,6 +46,15 @@ export function measure(project){
     if(deductions.size) throw new Error('Opening has no matching wall')
   }
   check(q.flooring,'floor area',Number.EPSILON)
+  const roof=project.roof
+  q.roofFootprint=roof?.polygon ? check(area(roof.polygon),'roof footprint',Number.EPSILON) : 0
+  q.roofArea=q.roofFootprint
+  if(roof?.type==='gable'){
+    // Ridge runs along z. Price the two sloping faces within the wall lines.
+    const xs=roof.polygon.map(point=>point[0])
+    const halfSpan=check((Math.max(...xs)-Math.min(...xs))/2,'roof span',Number.EPSILON)
+    q.roofArea*=Math.hypot(halfSpan,check(roof.rise,'roof rise',Number.EPSILON))/halfSpan
+  }
   return q
 }
 
@@ -102,7 +111,13 @@ export function estimate(project,rate,options={}){
       furnitureItems.push({type,quantity,rate,amount})
     }
   }
-  const extras=finish+upgrades+furniture
+  let roofUpgrade=0
+  if(options.roofRate!=null) check(options.roofRate,'gable finish rate')
+  if(project.roof?.type==='gable' && options.roofRate!==undefined){
+    if(options.roofRate===null) unpriced.push('Gable finish')
+    else roofUpgrade=money(quantities.roofArea*options.roofRate)
+  }
+  const extras=finish+upgrades+furniture+roofUpgrade
   const subtotal=base+extras
   const total=money(subtotal*factor)
   const range=r=>money((money(sqm*r)+extras)*factor)
@@ -110,11 +125,12 @@ export function estimate(project,rate,options={}){
   function offer(id,name,alternative,tradeoff){
     if(!unpriced.length && alternative<total) savings.push({id,name,amount:total-alternative,tradeoff})
   }
+  if(roofUpgrade) offer('roof','Keep the included roof finish',money((subtotal-roofUpgrade)*factor),'Remove only the decorative premium after confirming equivalent weather protection')
   if(finish) offer('plain','Restore base finish',money((subtotal-finish)*factor),'Removes decorative wall upgrades')
   for(const item of items) if(item.optional) offer(item.id,item.name,money((subtotal-item.amount)*factor),'Defer optional addition')
   for(const a of alternatives) if(a.compatible===true && a.tradeoff && !a.unpriced?.length)
     offer(a.id,a.name,check(a.total,'alternative total',1),a.tradeoff)
-  return {rate,sqm,area:sqm,base,finish,finishes,bandRate,furniture,furnitureItems,upgrades,items,contingency:total-subtotal,
+  return {rate,sqm,area:sqm,base,roofUpgrade,finish,finishes,bandRate,furniture,furnitureItems,upgrades,items,contingency:total-subtotal,
     total,low:range(lowRate),high:range(highRate),remaining:budget==null?null:budget-total,
     utilization:budget?100*total/budget:null,costPerSqFt:money(total*.3048**2/sqm),
     quantities,unpriced,savings:savings.sort((a,b)=>b.amount-a.amount),

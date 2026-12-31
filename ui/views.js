@@ -13,6 +13,7 @@ export function plan(p,compact=false){
   const rect=(o,c)=>`<rect x="${Number(o.x-o.width/2)}" y="${Number(o.z-o.depth/2)}" width="${Number(o.width)}" height="${Number(o.depth)}" fill="${c}" rx=".07"/>`
   return `<svg role="img" aria-label="${esc(p.name)} floor plan, ${esc(facing)} front at top" viewBox="-1 -1 ${Number(width+2)} ${Number(depth+2)}">
     <rect width="${Number(width)}" height="${Number(depth)}" fill="#e4ebdd" stroke="#708575" stroke-width=".04"/>
+    <polygon points="${esc(p.buildable.polygon.join(' '))}" fill="none" stroke="#778f80" stroke-width=".035" stroke-dasharray=".18 .1"/>
     ${p.assets.map(o=>rect(o,o.type==='garden'?'#abc5a6':'#c5ccc5')).join('')}
     ${rooms.map(r=>`<polygon points="${esc(r.polygon.join(' '))}" fill="${({bedroom:'#f5e1c8',bathroom:'#c8dedd',living:'#fffaf0',kitchen:'#ebc6b0'})[r.type]||'#f1eddc'}"/>`).join('')}
     ${furniture.map((o,i)=>{
@@ -27,22 +28,23 @@ export function plan(p,compact=false){
     ${openings.map(o=>{
       const {a,b,thickness}=walls.find(w=>w.id===o.wallId)
       const pt=d=>a.map((v,i)=>v+(b[i]-v)*(o.offset+d)/Math.hypot(b[0]-a[0],b[1]-a[1]))
-      return line(pt(-o.width/2),pt(o.width/2),o.type==='door'?'white':'#168ba7',thickness+.03)
+      const start=pt(-o.width/2),end=pt(o.width/2)
+      return o.type==='door'?line(start,end,'white',thickness+.03):line(start,end,'#168ba7',thickness+.03)+line(start,end,'#e8fbff',thickness*.38)
     }).join('')}
-    <g pointer-events="none" fill="#183832" text-anchor="middle" font-size=".34">
+    <g pointer-events="none" fill="#183832" stroke="#fffdf7" stroke-width=".065" paint-order="stroke" text-anchor="middle" font-size=".34">
     <text x="${width/2}" y="-.3">${width.toFixed(2)} m · ${esc(facing)} front</text>
     <text transform="translate(-.35 ${depth/2}) rotate(-90)">${depth.toFixed(2)} m</text>
     ${[...rooms,...p.assets].map(r=>{
       const pos=j=>r.polygon?r.polygon.reduce((n,t)=>n+t[j],0)/r.polygon.length:j?r.z:r.x
-      return `<g transform="translate(${Number(pos(0))} ${Number(pos(1))}) rotate(${r.type==='hall'?-90:0})"><text font-size=".27">${esc(r.name||r.type)}</text>
-        ${compact||!r.polygon?'':`<text y=".33" font-size=".21">${size(r)} m</text>`}</g>`
+      return `<g transform="translate(${Number(pos(0))} ${Number(pos(1))}) rotate(${r.type==='hall'?-90:0})"><text font-size="${compact?.31:.28}">${esc(r.name||r.type)}</text>
+        ${compact||!r.polygon?'':`<text y=".33" font-size=".235">${size(r)} m</text>`}</g>`
     }).join('')}</g></svg>`
 }
 const titles={width:'Plot width · m',depth:'Plot depth · m',houseWidth:'Home width · m (0 auto)',houseDepth:'Home depth · m (0 auto)',budget:'Budget · ₹',bhk:'Bedrooms',baths:'Bathrooms',attached:'Attached baths',elderly:'Accessible design',pooja:'Pooja room',location:'Location (reference only)',rate:'Demo rate · ₹/m²'}
 const opts={property:['house','villa','apartment'],facing:['east','west','north','south'],kitchen:['open','closed']}
 export function inputs(values){
   return Object.entries(values).map(([k,v])=>{
-    const title=titles[k]||k[0].toUpperCase()+k.slice(1)
+    const title=(Object.hasOwn(values,'offset')||Object.hasOwn(values,'x'))?(({x:'Centre X',z:'Centre Z',width:'Width',depth:'Depth',offset:'Wall offset'})[k]||k)+' · m':titles[k]||k[0].toUpperCase()+k.slice(1)
     if(typeof v==='boolean')return `<label class="check"><input type="checkbox" name="${k}" ${v?'checked':''}> ${title}</label>`
     return `<label>${title}${opts[k]?`<select required name="${k}">${opts[k].includes(v)?'':'<option value="" selected disabled>Choose direction</option>'}${opts[k].map(o=>`<option ${o===v?'selected':''}>${o}</option>`).join('')}</select>`:
       `<input name="${k}" value="${esc(v)}" ${typeof v==='number'?'type="number" step="any" min="0" required':''}>`}</label>`

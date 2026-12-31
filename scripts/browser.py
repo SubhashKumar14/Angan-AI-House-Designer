@@ -363,6 +363,135 @@ def assembly_and_furniture(page):
     print("Assembly stepping, replay, interruption, exit and furniture persistence passed")
 
 
+def phase_two(page):
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    url = f"http://127.0.0.1:{server.server_port}/"
+    def review(text):
+        page.goto(url)
+        page.fill("#brief", text)
+        page.click("#read")
+        page.click("#run")
+    review("2BHK or 3BHK 40x60 ft, 55 lakh")
+    assert page.locator("#confirmBrief:invalid").count() == 1
+    page.select_option("[name=facing]", "west")
+    page.fill("[name=bhk]", "3")
+    page.check("#confirmBrief")
+    page.click("#run")
+    page.wait_for_selector("[data-choice]")
+    for prompt in ["4BHK 8x8 ft 60 lakh", "2BHK apartment with garden 40x60 ft 55 lakh"]:
+        review(prompt)
+        page.wait_for_function("document.querySelector('#msg').textContent.length > 0")
+        assert not page.locator("[data-choice]").count()
+    for index, prompt in enumerate(["2BHK apartment 40x60 ft 65 lakh", "3BHK villa 55x70 ft 95 lakh",
+                                    "3BHK house 100x120 m 1 crore 20 lakh"]):
+        review(prompt)
+        page.wait_for_selector("[data-choice]")
+        assert page.locator("[data-choice]").count() >= 3
+        page.select_option("#sort", "price")
+        page.locator("[data-expand]").first.click()
+        assert page.locator("#enlarged svg").is_visible()
+        page.click("#enlarged button")
+        page.locator("[data-choice]").first.click()
+        page.click("#save")
+        page.wait_for_function("document.querySelector('#msg').textContent.includes('Saved')")
+        page.click("#home")
+        assert page.locator("[data-saved]").count() == index + 1
+    page.click('[data-example="0"]')
+    page.click("#read")
+    page.click("#run")
+    page.locator(".comparisons article").filter(has_text="Private foyer").locator("[data-choice]").click()
+    page.click("#cost")
+    page.click("#references summary")
+    for value in ("24410", "20750"):
+        page.click(f'[data-par="{value}"]')
+        assert page.input_value("[name=rate]") == value
+    page.fill("[name=rate]", "22500")
+    page.press("[name=rate]", "Tab")
+    assert page.input_value("[name=kind]") == "override"
+    page.check("#priceRoof")
+    assert "Quote needed" in page.inner_text("#result")
+    page.fill("[name=roofRate]", "125")
+    page.press("[name=roofRate]", "Tab")
+    page.click("#summary")
+    with page.expect_download() as data:
+        page.click("#export")
+    project = json.loads(data.value.path().read_bytes())
+    cost = project["cost"]
+    assert cost["roofUpgrade"] == round(125 * cost["quantities"]["roofArea"]) > 0
+    assert cost["total"] == cost["base"] + cost["roofUpgrade"]
+    assert not errors, errors
+    print("Contradictions, impossible briefs, all property types, repeated saves, rate references and gable export passed")
+
+
+def mobile_recovery(page):
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.set_default_timeout(20000)
+    page.goto(f"http://127.0.0.1:{server.server_port}/")
+    tap = page.tap
+
+    def fit():
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), page.url
+
+    fit()
+    tap("#read")
+    fit()
+    tap("#run")
+    page.wait_for_selector("[data-choice]")
+    fit()
+    tap('[data-choice="0"]')
+    fit()
+    total = page.inner_text("#total")
+    tap("#save")
+    page.wait_for_function("document.querySelector('#msg').textContent.includes('Saved')")
+    original = page.evaluate("localStorage.getItem('angan.library.v1')")
+    invalid = json.loads(original)[0]
+    invalid["floors"][0]["openings"][0]["offset"] = -1
+    tap("#home")
+    for raw, message in [(b'{', 'valid project JSON'), (json.dumps(invalid).encode(), 'Invalid project')]:
+        page.set_input_files("#file", dict(name="bad.json", mimeType="application/json", buffer=raw))
+        page.wait_for_function("s => document.querySelector('#msg').textContent.includes(s)", arg=message)
+        assert page.evaluate("localStorage.getItem('angan.library.v1')") == original
+    page.reload()
+    tap('[data-saved="0"]')
+    assert page.inner_text("#total") == total
+
+    heap = []
+    for cycle in range(3):
+        tap("#walk")
+        page.wait_for_selector("#stage canvas")
+        assert page.locator("canvas").count() == 1
+        fit()
+        canvas = page.locator("#stage canvas")
+        canvas.evaluate("el => el.scrollIntoView({block:'center'})")
+        box = canvas.bounding_box()
+        session = page.context.new_cdp_session(page)
+        # Drag on the right to look, then on the left to walk.
+        for fraction, dx, dy in [(0.8, -65, 0), (0.15, 0, -45)]:
+            before = canvas.screenshot()
+            x, y = box["x"] + fraction * box["width"], box["y"] + box["height"]/2
+            for event, points in [("touchStart", [{"x": x, "y": y}]),
+                                  ("touchMove", [{"x": x + dx, "y": y + dy}])]:
+                session.send("Input.dispatchTouchEvent", {"type": event, "touchPoints": points})
+            page.wait_for_timeout(450)
+            session.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+            assert canvas.screenshot() != before, (cycle, fraction)
+        session.detach()
+        page.keyboard.press("Escape")
+        tap("#plan")
+        page.wait_for_selector("#stage svg")
+        assert page.locator("canvas").count() == 0
+        assert page.inner_text("#total") == total
+        heap.append(page.evaluate("performance.memory?.usedJSHeapSize ?? null"))
+    tap("#cost")
+    fit()
+    tap("#summary")
+    fit()
+    assert not errors, errors
+    print("Mobile save, malformed import isolation and 3 walk exits passed. JS heap bytes:", heap)
+
+
 def benchmark(page):
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -442,6 +571,9 @@ if __name__ == "__main__":
                 if args.benchmark:
                     benchmark(browser.new_page(viewport={"width": 1920, "height": 1080}))
                 else:
+                    mobile_recovery(browser.new_page(viewport={"width": 390, "height": 844},
+                                                     is_mobile=True, has_touch=True))
+                    phase_two(browser.new_page())
                     exercise(browser.new_page())
                     partitions(browser.new_page())
                     assembly_and_furniture(browser.new_page())

@@ -6,8 +6,12 @@ import {rank} from '../ai.js'
 import {validate,edit} from '../geometry.js'
 import {estimate} from '../cost/index.js'
 
-test('60 offline briefs across three outcomes and four bedroom counts',()=>{
-  assert.equal(new Set(briefs.map(b=>b.id)).size,60)
+test('90 offline briefs across three outcomes and four bedroom counts',()=>{
+  assert.equal(new Set(briefs.map(b=>b.id)).size,briefs.length)
+  assert.equal(new Set(briefs.map(b=>b.prompt)).size,briefs.length)
+  assert.equal(briefs.filter(b=>b.expected==='match').length,60)
+  assert.equal(briefs.filter(b=>b.expected==='none').length,15)
+  assert.equal(briefs.filter(b=>b.expected==='clarify').length,15)
   for(const {id,expected,prompt} of briefs){
     const {outcome,invalid,accepted,requirements:r}=evaluate(prompt)
     assert.equal(outcome,expected,id)

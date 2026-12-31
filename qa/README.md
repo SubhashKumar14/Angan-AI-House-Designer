@@ -2,7 +2,7 @@
 
 Run `node --test qa/system.test.js` and `node qa/evaluate.js` from the root with Node 24. The latter warms up once, times ten passes with nearest-rank quantiles, and exits nonzero on mismatches or invalid returned plans. It includes parse, generation, validation, estimation and offline ranking. Excludes UI, model downloads and rendering. Every case has equal weight, including quick rejections.
 
-The synthetic regression set has 30 expected matches, 15 needing clarification and 15 expected to have no compatible result under the current template limits and illustrative ₹20,000/m² rate. Cases 01–10 form five paraphrase pairs. Price boundary tests use the computed cost and one rupee less. These expectations test software behavior only. Passing does not establish feasibility under Indian building rules. The validator rechecks returned plans only, so its denominator excludes any rejected internally.
+The synthetic regression set has 60 expected matches, 15 needing clarification and 15 expected to have no compatible result under the current template limits and illustrative ₹20,000/m² rate. Cases 01–10 form five paraphrase pairs. Price boundary tests use the computed cost and one rupee less. These expectations test software behavior only. Passing does not establish feasibility under Indian building rules. The validator rechecks returned plans only, so its denominator excludes any rejected internally.
 
 ## Recommendation study, pending independent review
 
@@ -33,3 +33,24 @@ After building, with Python Playwright and desktop Chrome installed, run `python
 The visible run leaves graphics selection to Chrome. Inspect the reported WebGL renderer before attributing results to a GPU. SwiftShader and llvmpipe indicate software rendering. A hidden renderer leaves hardware attribution unresolved. Record the viewport and actual drawing buffer.
 
 Each of 20 cycles opens the first recommended plan, measures Orbit click to visible canvas plus two animation callbacks, then checks canvas removal on return to Compare. This includes automation overhead and approximates scene readiness. The first cycle holds W for five seconds, possibly reaching a wall. Frame intervals describe browser callbacks during input. Confirm presented FPS separately in a trace. JS heap samples after close may be rounded or absent and include uncollected garbage. They cannot establish GPU memory usage or leak freedom.
+
+### Windows 11 reproduction in PowerShell
+
+From the repository root, with Node 24 and Python 3 installed, use a separate test environment outside the checkout. The first setup downloads npm packages, Playwright and Chromium. The local application does not require Python.
+
+```powershell
+node --version
+npm.cmd ci
+npm.cmd test
+npm.cmd run build
+$qaEnv = Join-Path $env:LOCALAPPDATA "AnganQa"
+py -3 -m venv $qaEnv
+$python = Join-Path $qaEnv "Scripts\python.exe"
+& $python -m pip install playwright
+& $python -m playwright install chromium
+& $python scripts/browser.py
+```
+
+For the optional visible run, use installed Chrome with `& $python scripts/browser.py --benchmark`. Keep the same PowerShell session. Save the JSON output alongside the commit, driver version and display refresh rate.
+
+The mobile test uses a fresh 390 × 844 Chromium touch profile. It verifies a saved copy survives broken JSON and a negative opening offset, repeats three walkthroughs and checks canvas removal and price consistency. Heap readings are diagnostic. Compare repeated runs with DevTools before attributing changes to leaks. For collision checks run `node --test view.test.js` and verify the 40 cm body clears doors while windows and jambs block it. On a physical device, drag on the left third to walk and the right side to look. Check an open door and a solid wall from both directions.

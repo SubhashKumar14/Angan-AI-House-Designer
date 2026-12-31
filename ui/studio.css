@@ -57,3 +57,50 @@ figure{padding:1rem;text-align:center}figure svg{height:clamp(330px,54vh,660px)}
   footer{width:100%;margin:4mm 0 0;font-size:8.5pt;padding-top:3mm}
 }
 @media(min-width:1200px){.cards.comparisons{grid-template-columns:repeat(3,minmax(0,1fr))}}
+[hidden]{display:none!important}
+.welcome p{max-width:50ch;color:#486058}
+.welcome textarea{line-height:1.6;padding:1rem;box-shadow:0 3px 10px #192f2608}
+.welcome .bar{margin:.8rem 0 1.5rem}
+.welcome figure{padding:1.5rem;background-size:18px 18px}
+#req fieldset{border:1px solid var(--line);border-radius:.6rem;min-width:0;margin:1.5rem 0;padding:.6rem 1.2rem;background:#fffdf8}
+#req legend{font:1.5rem Georgia,serif;padding:0 .5rem}
+#req .check{padding:.62rem;border:1px solid var(--line);border-radius:.4rem}
+#req .check:has(:checked){background:#e8eee4;border-color:#92ab98}
+.filters{align-items:end;gap:1rem}
+.filters label select,.filters label input{margin-bottom:0}
+.comparisons h2{margin:.6rem 0 1rem}
+.comparisons svg{margin-bottom:.8rem}
+.comparisons .pair:first-child{border:none;padding:0}
+.comparisons [data-expand]{font-size:.84rem;padding:.3rem .6rem}
+#enlarged{width:min(90vw,740px);border:1px solid var(--line);border-radius:.75rem;background:#fffdf7;color:inherit;max-height:90vh}
+#enlarged form{float:right;position:sticky;top:0}
+#enlarged svg{height:63vh;background:#f4f4ea}
+#enlarged::backdrop{background:#0c2822a8}
+.studio-tools{gap:.4rem}
+.studio-tools>*{font-size:.9rem}
+.studio-tools input#name{font-weight:600;width:12rem}
+.work article h2{margin-top:.15rem}
+.work article button{font-size:.9rem}
+.work details{margin-bottom:.9rem}
+.work summary{color:#1c5c4c;font-weight:600}
+#swatch{height:3.3rem;border-radius:.4rem;border:1px solid #273d353d}
+#swatch[data-finish=bands]{background-image:repeating-linear-gradient(#0003 0 3px,transparent 3px 20px)}
+#swatch[data-finish=brick]{background-image:linear-gradient(#fff9 1px,transparent 1px),linear-gradient(90deg,#fff9 1px,transparent 1px);background-size:100% 16px,36px 100%;box-shadow:inset 0 0 0 100px #0001}
+#swatch[data-finish=timber]{background-image:repeating-linear-gradient(90deg,#0005 0 1px,transparent 1px 5px,#0001 6px 14px)}
+#swatch[data-finish=stone]{background-image:repeating-radial-gradient(ellipse at top left,#0001,#0003 6px,transparent 12px)}
+#colourCode{font-size:.8rem;font-variant-numeric:tabular-nums}
+#impact{border-left:3px solid #b77654;padding-left:.7rem}
+.quick{display:none}
+@media(max-width:850px){
+  .quick{display:flex}
+  .studio-tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+  .studio-tools input#name{grid-column:1/-1;width:100%}
+  .studio-tools>*{padding:.6rem .16rem;font-size:.82rem}
+  .work article{scroll-margin-top:3rem}
+  .work select{width:100%}
+  .filters>*{flex:1 1 145px;min-width:0}
+  .welcome figure{padding:.7rem}
+  .welcome figure svg{height:42vh}
+  .hero>*,.cards>*{min-width:0}
+  section{overflow-wrap:anywhere}
+}

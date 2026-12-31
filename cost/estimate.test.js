@@ -117,3 +117,35 @@ test('below-base substitutions are rejected before rupee rounding',()=>{
   p.upgrades=[{id:'switch',price:10,includedPrice:10.25}]
   assert.throws(()=>estimate(p,1000),/revised base/)
 })
+
+test('Gable premium uses sloped faces only, with explicit incomplete and included modes',()=>{
+  const p=home()
+  p.roof={type:'gable',rise:3,polygon:[[0,0],[8,0],[8,10],[0,10]]}
+  p.floors[0].rooms[0].polygon=p.roof.polygon
+  const quote=roofRate=>estimate(p,1000,{roofRate,lowRate:900,highRate:1100,contingencyPct:10})
+  assert.deepEqual(quote().unpriced,[])
+  assert.deepEqual(quote(null).unpriced,['Gable finish'])
+  assert.equal(quote(0).roofUpgrade,0)
+  assert.throws(()=>quote(-1))
+  const c=quote(50)
+  assert.equal(c.quantities.roofFootprint,80)
+  assert.equal(c.quantities.roofArea,100)
+  assert.equal(c.roofUpgrade,5000)
+  assert.deepEqual([c.low,c.total,c.high],[84700,93500,102300])
+  assert.equal(c.remaining,11000-93500)
+  assert.equal(c.savings[0].amount,5500)
+  p.roof.type='flat'
+  assert.equal(quote(50).total,88000)
+  assert.deepEqual(quote(null).unpriced,[])
+})
+
+test('recommendations use design counts without inventing device prices',()=>{
+  const p=home()
+  p.requirements.ventilation=true
+  p.floors[0].rooms.push({type:'bathroom'},{type:'kitchen'})
+  p.floors[0].openings.push({type:'window'})
+  const ideas=advise(p)
+  assert.match(ideas.find(i=>i.id==='leak').reason,/2 wet/)
+  assert.match(ideas.find(i=>i.id==='shade').reason,/1 window/)
+  assert.ok(ideas.every(i=>i.price===null))
+})

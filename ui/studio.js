@@ -11,7 +11,7 @@ export function studio({page,$,msg,p,change,capture}){
   const objects=()=>[...floor().openings,...floor().furniture]
   const options=items=>items.map(o=>`<option value="${esc(o.id)}">${esc(o.name||o.type+' · '+o.id)}</option>`).join('')
   page(`<small>04 / DESIGN STUDIO</small>
-    <div class="bar"><input id="name" aria-label="Project name" value="${esc(p.name)}"><button id="undo">Undo</button><button id="redo">Redo</button>
+    <div class="bar studio-tools"><input id="name" aria-label="Project name" value="${esc(p.name)}"><button id="undo">Undo</button><button id="redo">Redo</button>
     <button id="plan">Floor plan</button><button id="resize">Resize rooms</button><button id="orbit">Exterior</button><button id="assemble">Build in 3D</button><button id="walk">Walk</button><button id="roof">Toggle roof</button>
     <select id="rooms" aria-label="Visit room"><option value="">Visit room…</option>${options(floor().rooms)}</select></div>
     <div class="work"><article><h2>Layout</h2>
@@ -23,12 +23,20 @@ export function studio({page,$,msg,p,change,capture}){
     </details><p>Edit an opening or furnishing</p><select id="item" aria-label="Object">${options(objects())}</select>
     <form id="edit"></form><div id="turns" hidden><p id="orientation"></p><button id="left90">↶ 90°</button> <button id="right90">↷ 90°</button></div><button id="removeItem" hidden>Remove furniture</button><p>Metres from the plot origin or along the wall to the opening centre.</p>
     <details><summary>Room schedule</summary><div id="schedule"></div></details></article>
-    <div><div id="stage"></div><div id="timeline"></div><p id="hint"></p></div>
+    <div class="drawing-pane"><div class="bar quick"><button id="layoutPanel">Edit layout</button><button id="materialPanel">Edit surfaces</button></div><div id="stage"></div><div id="timeline"></div><p id="hint"></p></div>
     <article><h2>Materials</h2><label>Wall face<select id="wall">${floor().walls.map((w,i)=>['inside','outside'].map(side=>`<option value="${i}:${side}">${esc(w.id)} · ${w.exterior?side:esc(w.rooms[side==='inside'?0:1])}</option>`).join('')).join('')}</select></label>
     <button id="focusWall">Inspect face in 3D</button><label>Wall colour<input id="color" type="color"></label><div class="bar">${['#f5ead6','#cd8766','#70856c','#35494c'].map(c=>`<button aria-label="Colour ${c}" data-color="${c}" style="background:${c}"></button>`).join('')}</div>
     <label>Finish<select id="finish"><option>plain</option><option>bands</option><option>brick</option><option>timber</option><option>stone</option></select></label>
-    <p id="impact" role="status"></p><p>Set additional finish rates in Costs. Colour changes alone are free.</p><div class="bar"><button class="primary" id="paint">Apply</button><button id="reset">Default</button></div></article></div>
+    <div id="swatch" aria-hidden="true"></div><output id="colourCode"></output><p id="impact" role="status"></p><p>Set additional finish rates in Costs. Colour changes alone are free.</p><div class="bar"><button class="primary" id="paint">Apply</button><button id="reset">Default</button></div></article></div>
     <div id="total"></div>`)
+  $('layoutPanel').onclick=()=>$('item').focus()
+  $('materialPanel').onclick=()=>$('wall').focus()
+  function swatch(){
+    $('swatch').dataset.finish=$('finish').value
+    $('swatch').style.backgroundColor=$('color').value
+    $('colourCode').textContent=$('color').value.toUpperCase()+' · '+$('finish').value+' sample'
+  }
+  $('color').oninput=swatch
   function endAssembly(){
     stopAssembly?.()
     if(stopAssembly){
@@ -126,6 +134,7 @@ export function studio({page,$,msg,p,change,capture}){
   }
   $('finish').onchange=previewFinish
   function previewFinish(){
+    swatch()
     const [i,side]=selection(), finish=$('finish').value
     const candidate=structuredClone(p)
     candidate.floors[0].walls[i][side+'Finish']=finish
@@ -144,7 +153,7 @@ export function studio({page,$,msg,p,change,capture}){
       impact.textContent=money(rate)+'/m² · '+change+' to priced total · '+money(next.total)+status
     }catch(e){impact.textContent=e.message}
   }
-  for(const b of document.querySelectorAll('[data-color]'))b.onclick=()=>$('color').value=b.dataset.color
+  for(const b of document.querySelectorAll('[data-color]'))b.onclick=()=>{$('color').value=b.dataset.color;swatch()}
   function paint(reset){
     const next=structuredClone(p),[i,s]=selection(),w=next.floors[0].walls[i]
     w.defaults??={inside:w.inside,outside:w.outside}
