@@ -252,3 +252,46 @@ test('large plots remain in front of the far plane in portrait orbit',()=>{
     assert.ok(new T.Vector3(x,0,z).project(camera).z<1)
   }
 })
+
+import {keralaStyle,shadeWindow,floorMap} from './finishes.js'
+import {walkStep} from './view.js'
+
+test('traditional sash and modern screen use different geometry for the same opening',()=>{
+  assert.ok(keralaStyle('Kerala')&&keralaStyle('traditional'))
+  assert.ok(!keralaStyle('modern')&&!keralaStyle())
+  function windows(style){
+    const shapes=[]
+    shadeWindow((...args)=>{
+      shapes.push(args)
+      return {rotation:{}}
+    },{},1.5,.18,.9,2.2,style)
+    return shapes
+  }
+  assert.ok(windows(true).length>windows(false).length)
+  const floor=floorMap(4,4,false)
+  const value=(i,j)=>floor.image.data[4*(256*j+i)]
+  assert.ok(value(0,100)<value(100,100))
+  floor.dispose()
+})
+
+test('walk arrows turn and move, Shift slows, resume steps cannot cross partitions',()=>{
+  const plot={width:8,depth:8}
+  const p={x:3,z:3}
+  const step=(keys,solids=[])=>walkStep(p,0,new Set(keys),null,1,plot,solids)
+  assert.ok(step(['arrowleft'])>0&&step(['arrowright'])<0)
+  step(['arrowup','w'])
+  assert.equal(p.z,2.9)
+  step(['shift','arrowdown'])
+  assert.ok(p.z>2.9&&p.z<2.95)
+  const previous=p.z
+  step(['w'],[{x:3,z:2.6,angle:0,w:1,d:.14}])
+  assert.equal(previous,p.z)
+})
+
+test('balcony guide looks along the guard and switches ends around obstacles',()=>{
+  const room={type:'balcony',polygon:[[0,0],[8,0],[8,1.45],[0,1.45]]}
+  const pose=roomPose(room,{},[],true)
+  assert.ok(pose.x<1 && Math.sin(pose.yaw)<-.9)
+  const opposite=roomPose(room,{},[{x:pose.x,z:pose.z,w:1,d:1,angle:0}],true)
+  assert.ok(opposite.x>7 && Math.sin(opposite.yaw)>.9)
+})

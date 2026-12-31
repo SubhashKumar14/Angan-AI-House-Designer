@@ -1,4 +1,4 @@
-import {swatch,gable} from './finishes.js'
+import {swatch,gable,keralaStyle,shadeWindow,floorMap} from './finishes.js'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
@@ -156,6 +156,14 @@ export function furniturePlacement({x,z,width,depth,turns=0}){
 // Room visits frame the furnishing. Free walking starts facing the exit.
 export function roomPose(room,floor,solids,visit){
   const b=bounds(room.polygon)
+  // Show the full length of the covered balcony, including the guard,
+  // instead of starting nose-to-door at the living room entrance.
+  if(visit && room.type==='balcony'){
+    for(const side of [-1,1]){
+      const x=b.x+side*(b.w/2-.62), z=b.z-.08
+      if(!blocked(solids,x,z))return {x,z,yaw:side*(Math.PI/2+.18),pitch:-.16}
+    }
+  }
   const target=visit && floor.furniture?.find(item=>
     Math.abs(item.x-b.x)<b.w/2 && Math.abs(item.z-b.z)<b.d/2)
   let best
@@ -199,10 +207,27 @@ export function orbitLimits(plot,distance){
   return {maxDistance,far:Math.max(350,maxDistance+Math.hypot(plot.width,plot.depth)+10)}
 }
 
+// Resolve axes independently so a diagonal walk slides along walls.
+// Cap elapsed time on resume to keep every step within collision clearance.
+export function walkStep(p,yaw,keys,stick,seconds,plot,solids){
+  const dt=clamp(seconds,0,.05)
+  const forward=Number(keys.has('w')||keys.has('arrowup'))-Number(keys.has('s')||keys.has('arrowdown'))+(stick?.f||0)
+  const right=keys.has('d')-keys.has('a')+(stick?.r||0)
+  const speed=keys.has('shift')?.75:2
+  const length=dt*speed/Math.max(1,Math.hypot(forward,right))
+  yaw+=dt*(keys.has('arrowleft')-keys.has('arrowright'))*1.65
+  const x=p.x+length*(right*Math.cos(yaw)-forward*Math.sin(yaw))
+  const z=p.z-length*(right*Math.sin(yaw)+forward*Math.cos(yaw))
+  if(x>.2&&x<plot.width-.2&&!blocked(solids,x,p.z)) p.x=x
+  if(z>.2&&z<plot.depth-.2&&!blocked(solids,p.x,z)) p.z=z
+  return yaw
+}
+
 export function mount(container,project,onSelect=()=>{},{batch=true}={}) {
   const floor = project.floors[0], plot = project.plot
   const {x:cx,z:cz,w,d} = bounds(project.roof.polygon)
   const h = Math.max(...floor.walls.map(s=>s.height))
+  const traditional=keralaStyle(project.requirements.style)
   const renderer = new T.WebGLRenderer({antialias:true})
   renderer.setPixelRatio(Math.min(devicePixelRatio,1.6))
   renderer.shadowMap.enabled = true
@@ -210,13 +235,13 @@ export function mount(container,project,onSelect=()=>{},{batch=true}={}) {
   const canvas = renderer.domElement
   canvas.style.cssText='display:block;width:100%;height:100%;touch-action:none'
   canvas.tabIndex=0
-  canvas.setAttribute('aria-label','Home model. Drag to look, scroll to zoom.')
+  canvas.setAttribute('aria-label','Home model. Drag to look, scroll to zoom. In walk mode use arrows to move and turn, Shift for slow steps, Escape to return.')
   container.append(canvas)
   const scene = new T.Scene(), camera = new T.PerspectiveCamera(42,1,.045,350)
   scene.background = new T.Color('#e7efef')
-  scene.add(new T.HemisphereLight(0xfffaff,0xffebcf,1.85))
+  scene.add(new T.HemisphereLight(0xfffcff,0xf5ddc4,1.7))
   const sun = new T.DirectionalLight(0xfff2de,2.5)
-  sun.position.set(cx-7,15,cz-9)
+  sun.position.set(cx-8,12,cz-7)
   sun.target.position.set(cx,0,cz)
   sun.castShadow=true
   const radius = Math.hypot(w,d)*.7+2
@@ -251,14 +276,20 @@ export function mount(container,project,onSelect=()=>{},{batch=true}={}) {
     parent.add(mesh)
     return mesh
   }
-  const ivory='#fff6e3', oak='#a26439', metal='#33454a', stone='#b6afa1'
+  const ivory='#fff6e3', oak=traditional?'#75402a':'#a26439'
+  const metal=traditional?'#502d1f':'#2a393f', stone='#b6afa1'
   box(plot.width/2,-.22,plot.depth/2,plot.width+180,.24,plot.depth+180,'#d5dfcd').castShadow=false
   box(plot.width/2,-.1,plot.depth/2,plot.width,.08,plot.depth,'#a6b98d')
   layer=slab
   box(cx,-.055,cz,w+.25,.1,d+.25,stone)
   for(const room of floor.rooms){
     const b=bounds(room.polygon)
-    box(b.x,-.015,b.z,b.w,.03,b.d,/bath/i.test(room.type)?'#a9c5c0':'#eedcc1')
+    const wood=/bed/i.test(room.type)
+    const key='floor:'+room.id
+    const floorFinish=material(key,wood?'#d6ac83':/bath/i.test(room.type)?'#a9c5c0':traditional?'#d2a184':'#ede2cd')
+    floorFinish.map=floorMap(b.w,b.d,wood)
+    textures.set(key,floorFinish.map)
+    box(b.x,-.015,b.z,b.w,.03,b.d,floorFinish)
   }
   // Positive local Z is the interior face for clockwise perimeter segments.
   for(const wall of floor.walls) {
@@ -288,6 +319,10 @@ export function mount(container,project,onSelect=()=>{},{batch=true}={}) {
         if(batch)compactWall(geom)
         parts.push(geom)
         box(0,mid,0,w,height,d,mats,group,geom).userData.wall=wall
+        if(low===0 && height>.14){
+          box(0,.052,d/2+.008,w,.104,.016,traditional?oak:'#c6b9a4',group)
+          if(!wall.exterior)box(0,.052,-d/2-.008,w,.104,.016,traditional?oak:'#c6b9a4',group)
+        }
         if(wall.exterior && low===0 && height>.22)
           box(0,.095,-d/2-.018,w,.19,.036,'#817768',group)
         continue
@@ -303,12 +338,7 @@ export function mount(container,project,onSelect=()=>{},{batch=true}={}) {
         Object.assign(glass,{transparent:true,opacity:.48,depthWrite:false})
         box(0,mid,0,w,height,.012,glass,group).castShadow=false
         box(0,mid,0,.04,height,.05,metal,group)
-        box(0,high+.09,-.12,w+.32,.085,.49,ivory,group)
-        if(wall.exterior){
-          for(const sign of [-1,1])
-            box(sign*(w/2+.035),mid,-d/2-.055,.07,height+.1,.11,ivory,group)
-          box(0,high+.035,-.33,w+.34,.06,.08,metal,group)
-        }
+        if(wall.exterior)shadeWindow(box,group,w,d,low,high,traditional)
         box(0,low,-.04,w+.17,.07,d+.18,stone,group)
       }else{
         box(0,high-.035,0,w,.07,d+.04,oak,group)
@@ -326,8 +356,27 @@ export function mount(container,project,onSelect=()=>{},{batch=true}={}) {
             box(sign*(w/2+.085),1.62,-d/2-.1,.08,.32,.045,'#ffe2a2',group)
           }
           const reach=Math.min(1.52,z)
-          for(let i=-4;i<=4;i++)box(i*.2,high+.14,-reach*.4,.1,.065,reach*.87,oak,group)
-          box(0,high+.23,-reach*.4,w+1,.14,reach,metal,group)
+          if(traditional && reach>.6){
+            const run=reach*.87
+            const slope=Math.atan(.4/run)
+            const span=Math.hypot(run,.4)
+            box(0,high+.31,-run/2,w+1,.1,span,'#ab4729',group).rotation.x=-slope
+            for(let i=-6;i<=6;i++)
+              box(i*(w+.93)/12,high+.37,-run/2,.067,.046,span,'#c76840',group).rotation.x=-slope
+            box(0,high+.028,-run*.95,w+1,.115,.1,metal,group)
+            for(const sign of [-1,1]){
+              const tx=sign*(w/2+.27),tz=-run*.84
+              box(tx,high/2,tz,.115,high,.115,oak,group)
+              box(tx,.17,tz,.215,.34,.215,'#54493f',group)
+              box(tx,high-.045,tz,.25,.12,.22,metal,group)
+              box(tx,high-.14,tz,.18,.072,.17,'#cc9a52',group)
+              solids.push({x:x+tx,z:z+tz,w:.215,d:.215,angle:0})
+            }
+          }else{
+            for(let i=-4;i<=4;i++)box(i*.2,high+.14,-reach*.4,.1,.065,reach*.87,oak,group)
+            box(0,high+.23,-reach*.4,w+1,.14,reach,metal,group)
+            box(0,high+.336,-reach*.4,w+1.08,.075,reach+.04,ivory,group)
+          }
           if(Math.abs(angle)<1e-6 && z>.2){
             const count=Math.min(40,Math.ceil(z/.57)), stride=z/count
             for(let i=0;i<count;i++)
@@ -341,10 +390,17 @@ export function mount(container,project,onSelect=()=>{},{batch=true}={}) {
   }
   if(project.roof.type==='gable'){
     box(cx,h-.025,cz,w,.05,d,ivory,roofGroup)
-    parts.push(gable(box,roofGroup,cx,cz,h,w,d,project.roof.rise))
+    parts.push(gable(box,roofGroup,cx,cz,h,w,d,project.roof.rise,traditional))
   }else{
     box(cx,h+.09,cz,w+.6,.18,d+.6,metal,roofGroup)
     box(cx,h+.21,cz,w+.5,.08,d+.5,ivory,roofGroup)
+    box(cx,h-.065,cz,w+.27,.105,d+.27,traditional?oak:'#4e5756',roofGroup)
+    if(traditional){
+      for(const sign of [-1,1]){
+        box(cx,h+.08,cz+sign*(d/2+.145),w+.75,.083,.55,'#bb5832',roofGroup).rotation.x=sign*.48
+        box(cx+sign*(w/2+.145),h+.08,cz,.55,.083,d+.75,'#bb5832',roofGroup).rotation.z=-sign*.48
+      }
+    }
     for(const sign of [-1,1]){
       box(cx,h+.46,cz+sign*d/2,w,.42,.15,ivory,roofGroup)
       box(cx+sign*w/2,h+.46,cz,.15,.42,d,ivory,roofGroup)
@@ -361,6 +417,23 @@ export function mount(container,project,onSelect=()=>{},{batch=true}={}) {
     box(plot.width/2,.31,plot.depth-.06,plot.width,.74,.12,ivory)
     // Keep gaps for every entry path and parking bay.
     for(const a of project.assets)if(a.type==='parking')paths.push([a.x-a.width/2-.1,a.x+a.width/2+.1])
+    // Gate panels close in elevations and open with the entrance in walk mode.
+    const gates=new T.Group()
+    landscape.add(gates)
+    leaves.push(gates)
+    for(const [lo,hi] of paths){
+      const span=hi-lo, panels=span>2?2:1
+      if(span<.6 || lo<0 || hi>plot.width)continue
+      const bay=span/panels, bars=Math.min(22,Math.ceil(bay/.135))
+      for(let i=0;i<panels;i++){
+        const centre=lo+(i+.5)*bay
+        for(const height of [.13,.93])box(centre,height,.105,bay-.04,.072,.085,metal,gates)
+        for(const sign of [-1,1])box(centre+sign*(bay/2-.05),.53,.105,.055,.79,.08,metal,gates)
+        for(let j=0;j<bars;j++)
+          box(centre+(j-(bars-1)/2)*(bay-.18)/bars,.53,.105,(bay-.18)/bars*.71,.74,.045,traditional?oak:'#58645f',gates)
+        box(centre+(i===1?-1:1)*(bay*.5-.16),.61,.065,.03,.23,.04,'#d4ad71',gates)
+      }
+    }
     let edge=0
     for(const [left,right] of [...paths.sort((a,b)=>a[0]-b[0]),[plot.width,plot.width]]){
       const span=left-edge, x=(left+edge)/2
@@ -415,7 +488,7 @@ export function mount(container,project,onSelect=()=>{},{batch=true}={}) {
     layer=group
     solids.push(solid)
     const pad=(...args)=>box(...args,group,cushion)
-    const walnut='#73452e', linen='#e8d9bf', teal='#426d69'
+    const walnut='#73452e', linen='#e8d9bf', teal=traditional?'#884329':'#426d69'
     if(type==='bed'||type==='sofa'){
       for(const i of [-1,1])for(const j of [-1,1])
         box(i*w*.41,y*.07,j*d*.44,w*.08,y*.14,d*.045,walnut)
@@ -425,7 +498,7 @@ export function mount(container,project,onSelect=()=>{},{batch=true}={}) {
       box(0,y*.24,0,w*.96,y*.2,d*.98,teal)
       for(const sign of [-1,1]){
         pad(0,y*.49,sign*d*.445,w,y*.45,d*.11,teal)
-        pad(w*.1,y*.435,sign*d*.195,w*.79,y*.19,d*.382,'#7ba29b')
+        pad(w*.1,y*.435,sign*d*.195,w*.79,y*.19,d*.382,traditional?'#d7a46c':'#7ba29b')
         pad(-w*.355,y*.65,sign*d*.195,w*.27,y*.69,d*.385,teal)
         pad(-w*.14,y*.7,sign*d*.265,w*.15,y*.37,d*.18,sign===1?'#cb7952':linen)
       }
@@ -435,9 +508,13 @@ export function mount(container,project,onSelect=()=>{},{batch=true}={}) {
       pad(0,y*1.32,-d*.435,w*.94,y*.87,d*.028,linen)
       pad(0,y*.74,d*.025,w*.98,y*.4,d*.94,ivory)
       pad(0,y*1.07,-d*.294,w*.79,y*.28,d*.19,ivory)
-      pad(0,y*.99,d*.159,w,y*.16,d*.68,'#698997')
+      pad(0,y*.99,d*.159,w,y*.16,d*.68,traditional?'#996143':'#698997')
       pad(0,y*1.1,-d*.137,w,y*.08,d*.08,'#b3cacf')
       pad(0,y*1.1,d*.315,w,y*.08,d*.15,'#ce8456')
+      for(const side of [-1,1]){
+        box(0,y*1.142,d*(.315+side*.052),w*.97,.004,d*.01,linen)
+        pad(side*w*.21,y*1.21,-d*.233,w*.35,y*.23,d*.118,'#cec0a6')
+      }
     }else if(type==='counter'){
       box(0,y*.06,0,w*.82,y*.12,d*.93,walnut)
       box(0,y*.51,0,w*.90,y*.78,d*.97,walnut)
@@ -451,7 +528,11 @@ export function mount(container,project,onSelect=()=>{},{batch=true}={}) {
       box(x-w*.38,y+.15,z-d*.23,.04,.3,.04,metal)
       box(x-w*.23,y+.3,z-d*.23,w*.35,.04,.04,metal)
       box(x,y+.025,z+d*.24,w*.78,.04,d*.32,metal)
-      for(const sign of [-1,1])box(x+w*sign*.19,y+.05,z+d*.24,w*.21,.01,d*.1,stone)
+      for(const sign of [-1,1]){
+        box(x+w*sign*.19,y+.05,z+d*.24,w*.21,.01,d*.1,stone)
+        for(const direction of [-1,1])
+          box(x+w*sign*.19,y+.062,z+d*.24,w*.275,.015,.024,'#282523').rotation.y=direction*.76
+      }
     }else{
       box(x,y*.38,z,w,y*.76,d,oak)
       box(x,y*.88,z,w,y*.24,d,ivory)
@@ -532,14 +613,8 @@ export function mount(container,project,onSelect=()=>{},{batch=true}={}) {
   }
   function step(now){
     frame=null
-    if(!walking||(!keys.size&&!stick?.active)) return
-    const f=keys.has('w')-keys.has('s')+(stick?.f||0), r=keys.has('d')-keys.has('a')+(stick?.r||0)
-    const length=Math.min(.05,(now-last)/1000)*2/Math.max(1,Math.hypot(f,r))
-    const a=camera.rotation.y, p=camera.position
-    const x=p.x+length*(r*Math.cos(a)-f*Math.sin(a))
-    const z=p.z-length*(r*Math.sin(a)+f*Math.cos(a))
-    if(x>.2&&x<plot.width-.2&&!blocked(solids,x,p.z)) p.x=x
-    if(z>.2&&z<plot.depth-.2&&!blocked(solids,p.x,z)) p.z=z
+    if(!walking||(keys.size===Number(keys.has('shift'))&&!stick?.active)) return
+    camera.rotation.y=walkStep(camera.position,camera.rotation.y,keys,stick,(now-last)/1000,plot,solids)
     last=now
     draw()
     frame=requestAnimationFrame(step)
@@ -551,7 +626,8 @@ export function mount(container,project,onSelect=()=>{},{batch=true}={}) {
     const k=e.key.toLowerCase()
     if(k==='escape') orbit()
     if(k==='r') guide(roomId)
-    if(['w','a','s','d'].includes(k)){
+    if(k==='shift')keys.add(k)
+    if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(k)){
       e.preventDefault()
       keys.add(k)
       if(!frame){last=performance.now();frame=requestAnimationFrame(step)}
