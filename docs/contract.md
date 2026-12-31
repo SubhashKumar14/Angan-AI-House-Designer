@@ -31,3 +31,11 @@ Diagonal directions yield an empty facing and an issue during extraction. Select
 ## Optional furniture estimate
 
 Existing v1 projects require no migration. When enabled in Costs, metadata.pricing.furnitureRates stores incremental installed INR per piece for bed, sofa and counter. Missing quotes on placed items mark the estimate incomplete. Explicit zero means included. The engine returns furniture and furnitureItems as derived values. Always recalculate from placed objects after changes. No furniture quote affects geometry or placement eligibility.
+
+## Phase 2 optional catalogue contract
+
+The API generate(requirements, {catalogue:true}) requests up to 30 validated layouts. Callers that omit this option retain their existing three or six recipe pool. The catalogue deduplicates by the multiset of functions sharing walls, front rooms and door connections. This conservative signature can discard some distinct arrangements. It ignores dimensions, bedroom numbering and surface colours. The comparison shows the highest-ranked option per family before the next round. Fewer than six matches are possible.
+
+The opt-in utility flag requests a utility room, sometimes connected through the kitchen. A second hall may divide public and private circulation. For a single apartment unit, balcony:true can add a covered 1.45 m deep rear loggia connected to the lounge. The open window above the 1.1 m sill has no glazing. Its dimensions are fixed, furniture placement is rejected, and its full footprint is included at the base rate. These dimensions are illustrative. This is a single unit study without a complete apartment block or structural assessment. Earlier builds cannot read all new configurations. Previous v1 saves still open in this build.
+
+The viewer reads the existing style field. Modern and traditional treatments share dimensions and collision geometry. Garden gates and entrance leaves open in walkthrough mode. Decorative canopy, gate and furnishing details are visual and have no new automatic price. Estimates require independent quotes. The command parser handles single local requests, uses existing transaction history, and rejects ambiguous room names. No chat service receives user data.

@@ -14,7 +14,7 @@ export function plan(p,compact=false){
   return `<svg role="img" aria-label="${esc(p.name)} floor plan, ${esc(facing)} front at top" viewBox="-1 -1 ${Number(width+2)} ${Number(depth+2)}">
     <rect width="${Number(width)}" height="${Number(depth)}" fill="#e4ebdd" stroke="#708575" stroke-width=".04"/>
     ${p.assets.map(o=>rect(o,o.type==='garden'?'#abc5a6':'#c5ccc5')).join('')}
-    ${rooms.map(r=>`<polygon points="${esc(r.polygon.join(' '))}" fill="${({bedroom:'#f5e1c8',bathroom:'#c8dedd',living:'#fffaf0',kitchen:'#ebc6b0'})[r.type]||'#f1eddc'}"/>`).join('')}
+    ${rooms.map(r=>`<polygon points="${esc(r.polygon.join(' '))}" fill="${({bedroom:'#f5e1c8',bathroom:'#c8dedd',living:'#fffaf0',kitchen:'#ebc6b0',utility:'#d6e3d1',balcony:'#c8ddc0'})[r.type]||'#f1eddc'}"/>`).join('')}
     ${furniture.map((o,i)=>{
       const a=Number(o.turns||0), w=Number(a%2?o.depth:o.width), d=Number(a%2?o.width:o.depth)
       return `<g data-piece="${i}" transform="translate(${Number(o.x)} ${Number(o.z)}) rotate(${a*90})" stroke="#345e54" stroke-width=".025">
@@ -27,25 +27,25 @@ export function plan(p,compact=false){
     ${openings.map(o=>{
       const {a,b,thickness}=walls.find(w=>w.id===o.wallId)
       const pt=d=>a.map((v,i)=>v+(b[i]-v)*(o.offset+d)/Math.hypot(b[0]-a[0],b[1]-a[1]))
-      return line(pt(-o.width/2),pt(o.width/2),o.type==='door'?'white':'#168ba7',thickness+.03)
+      return line(pt(-o.width/2),pt(o.width/2),o.type==='door'?'white':o.open?'#749566':'#168ba7',thickness+.03)
     }).join('')}
     <g pointer-events="none" fill="#183832" text-anchor="middle" font-size=".34">
     <text x="${width/2}" y="-.3">${width.toFixed(2)} m · ${esc(facing)} front</text>
     <text transform="translate(-.35 ${depth/2}) rotate(-90)">${depth.toFixed(2)} m</text>
     ${[...rooms,...p.assets].map(r=>{
       const pos=j=>r.polygon?r.polygon.reduce((n,t)=>n+t[j],0)/r.polygon.length:j?r.z:r.x
-      return `<g transform="translate(${Number(pos(0))} ${Number(pos(1))}) rotate(${r.type==='hall'?-90:0})"><text font-size=".27">${esc(r.name||r.type)}</text>
+      return `<g transform="translate(${Number(pos(0))} ${Number(pos(1))}) rotate(${r.type==='hall'&&r.polygon[2][1]-r.polygon[0][1]>r.polygon[2][0]-r.polygon[0][0]?-90:0})"><text font-size=".27">${esc(r.name||r.type)}</text>
         ${compact||!r.polygon?'':`<text y=".33" font-size=".21">${size(r)} m</text>`}</g>`
     }).join('')}</g></svg>`
 }
-const titles={width:'Plot width · m',depth:'Plot depth · m',houseWidth:'Home width · m (0 auto)',houseDepth:'Home depth · m (0 auto)',budget:'Budget · ₹',bhk:'Bedrooms',baths:'Bathrooms',attached:'Attached baths',elderly:'Accessible design',pooja:'Pooja room',location:'Location (reference only)',rate:'Demo rate · ₹/m²'}
+const titles={utility:"Utility room",width:'Plot width · m',depth:'Plot depth · m',houseWidth:'Home width · m (0 auto)',houseDepth:'Home depth · m (0 auto)',budget:'Budget · ₹',bhk:'Bedrooms',baths:'Bathrooms',attached:'Attached baths',elderly:'Accessible design',pooja:'Pooja room',location:'Location (reference only)',rate:'Demo rate · ₹/m²'}
 const opts={property:['house','villa','apartment'],facing:['east','west','north','south'],kitchen:['open','closed']}
 export function inputs(values){
   return Object.entries(values).map(([k,v])=>{
     const title=titles[k]||k[0].toUpperCase()+k.slice(1)
     if(typeof v==='boolean')return `<label class="check"><input type="checkbox" name="${k}" ${v?'checked':''}> ${title}</label>`
     return `<label>${title}${opts[k]?`<select required name="${k}">${opts[k].includes(v)?'':'<option value="" selected disabled>Choose direction</option>'}${opts[k].map(o=>`<option ${o===v?'selected':''}>${o}</option>`).join('')}</select>`:
-      `<input name="${k}" value="${esc(v)}" ${typeof v==='number'?'type="number" step="any" min="0" required':''}>`}</label>`
+      `<input name="${k}" ${k==='style'?'list="styles"':''} value="${esc(v)}" ${typeof v==='number'?'type="number" step="any" min="0" required':''}>`}</label>`
   }).join('')
 }
 export const read=form=>Object.fromEntries(Array.from(form.elements).filter(e=>e.name).map(e=>[e.name,e.type==='checkbox'?e.checked:e.type==='number'?e.valueAsNumber:e.value.trim()]))

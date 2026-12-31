@@ -31,7 +31,7 @@ Open the printed localhost address in a WebGL 2 browser. First installation requ
 
 [Pricing and government references](cost/README.md) · [Regression dataset and study protocol](qa/README.md) · [Version 1 contract](docs/contract.md)
 
-The parser uses rules. Ranking uses [local GloVe embeddings](docs/retrieval.md) after hard constraints, with automatic fallback to rules. Independent relevance judgments are pending. Check negation, accessibility and ventilation manually. Templates cover 1–4 BHK houses, villas and apartment units. No duplex, balcony, free-form room resizing, sun simulation or independent floor visibility. Facing labels the front. Furniture and collision checks do not establish accessible clearance.
+The parser uses rules. Ranking uses [local GloVe embeddings](docs/retrieval.md) after hard constraints, with automatic fallback to rules. Independent relevance judgments are pending. Check negation, accessibility and ventilation manually. Templates cover 1–4 BHK houses, villas and apartment units. No duplex, projecting balcony, free-form room resizing, sun simulation or independent floor visibility. Facing labels the front. Furniture and collision checks do not establish accessible clearance.
 
 The default ₹22,000/m² and ₹180/m² net striped finish differential are examples. Room centre-line area approximates footprint. Get a local quote before relying on any estimate. Land, approvals, professional fees, exceptional foundations and unpriced additions are excluded.
 
@@ -58,3 +58,15 @@ Select **Build in 3D** to review the site, floor slab, walls, openings, furnitur
 Open **Add furniture** in Studio to place a bed, sofa or kitchen counter in a room. Select an existing piece to remove it. Placement checks space and doorway approaches. In Costs, enable **Include placed furniture** to price each type by count. Use only the extra installed amount above your base quote. Enter zero for included items and leave unknown rates blank. Switching this option off excludes purchases. See [pricing notes](cost/README.md).
 
 [Release audit and original vision gaps](docs/release-audit.md)
+
+## Product improvements after the independent audit
+
+Use the **Open a layout** selector or page through six results at a time. The first six represent different layout families when available. Request a utility room or try “40x60 ft 3BHK apartment with two attached bathrooms, utility near kitchen and a balcony within 40 lakh”. Covered balconies count at the full base rate. This version supports covered balconies only in single apartment units.
+
+Try **Modern** on Front lounge or **Traditional** on Private foyer. In Studio, expand **Edit in words**. Try “Paint living room walls sage”, “Visit bedroom 1”, “Undo”, “Add a sofa in living” or “Show roof”. These are constrained single-step commands. The walkthrough adds arrow-key steering and Shift for slow movement. Assembly supports half, normal and double speed.
+
+### Reference review
+
+[House of Quad in Kottayam](https://www.archdaily.com/1029642/house-of-quad-thomas-parambil-architects) separates volumes around a central court. The traditional preset adds deep eaves, tile courses and a sheltered timber entrance. Its single roof envelope still lacks the courtyard and separated volumes. [Screen House](https://www.archdaily.com/1014812/screen-house-kiron-cheerla-architecture-design) integrates planting, solar protection and open sightlines. The modern preview uses projecting window screens, entrance planting and a paved setback. Its screens are fixed, with no simulated shading or airflow. The procedural planting, roof details and freestanding apartment preview remain schematic. No reference assets were imported.
+
+The release audit describes the preceding candidate. See [retrieval evaluation](docs/retrieval.md) for the new MiniLM comparison and [contract notes](docs/contract.md) for compatibility.

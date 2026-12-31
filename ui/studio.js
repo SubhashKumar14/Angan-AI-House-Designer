@@ -1,3 +1,4 @@
+import {request} from './requests.js'
 import {bindPlacement} from '../placement.js'
 import {resizeRooms} from '../partitions.js'
 import {estimate} from '../cost/index.js'
@@ -14,6 +15,14 @@ export function studio({page,$,msg,p,change,capture}){
     <div class="bar"><input id="name" aria-label="Project name" value="${esc(p.name)}"><button id="undo">Undo</button><button id="redo">Redo</button>
     <button id="plan">Floor plan</button><button id="resize">Resize rooms</button><button id="orbit">Exterior</button><button id="assemble">Build in 3D</button><button id="walk">Walk</button><button id="roof">Toggle roof</button>
     <select id="rooms" aria-label="Visit room"><option value="">Visit room…</option>${options(floor().rooms)}</select></div>
+    <details id="assistant"><summary>Edit in words</summary>
+      <form id="instruction">
+        <label>One change at a time<textarea id="request" required maxlength="180" rows="1" placeholder="Paint living room walls sage"></textarea></label>
+        <button type="submit">Apply request</button>
+        <output id="answer" role="status"></output>
+      </form>
+      <p>Try “Paint selected wall cream”, “Paint exterior walls terracotta”, “Visit bedroom 1”, “Add a sofa in living”, “Hide roof” or “Undo”.</p>
+    </details>
     <div class="work"><article><h2>Layout</h2>
     <details id="furnish"><summary>Add furniture</summary>
       <label>Room<select id="targetRoom">${options(floor().rooms)}</select></label>
@@ -83,7 +92,7 @@ export function studio({page,$,msg,p,change,capture}){
     $('orientation').textContent='Orientation · '+((o.turns||0)*90)+'°'
     $('removeItem').hidden=!!o.wallId
     const keys=o.wallId?['offset','width']:['x','z','width','depth']
-    $('edit').innerHTML=inputs(Object.fromEntries(keys.map(k=>[k,o[k]])))+'<button>Apply dimensions</button>'
+    $('edit').innerHTML=inputs(Object.fromEntries(keys.map(k=>[k,Number(o[k].toFixed(6))])))+'<button>Apply dimensions</button>'
   }
   for(const [button,step] of [['left90',-1],['right90',1]]){
     $(button).onclick=()=>{
@@ -189,7 +198,8 @@ export function studio({page,$,msg,p,change,capture}){
         $('hint').textContent='No clear camera position. Try another room or move furniture.'
         return
       }
-      $('hint').textContent=(typeof status==='string'?status+' · ':'')+'Select a wall to paint · Drag to look · Walk with WASD · R resets · Esc exits · Touch: move on left third, look on right'
+      $('hint').textContent=(typeof status==='string'?status+' · ':'')+'Select a wall to paint · Drag to look · Walk with WASD · Shift slows · Arrow keys turn · R resets · Esc exits · Touch: move on left third, look on right'
+      return true
     }catch{if(token===epoch && $('stage')){capture(null);$('stage').style.height='';draw();msg('3D unavailable. Check WebGL 2 and local resources.')}}
   }
   $('resize').onclick=()=>resizeRooms(p,commit)
@@ -229,6 +239,37 @@ export function studio({page,$,msg,p,change,capture}){
     const label=select.selectedOptions[0].textContent
     select.value=''
     scene(v=>v.guide(id)?'Last visit · '+label:false)
+  }
+  $('instruction').onsubmit=async event=>{
+    event.preventDefault()
+    const answer=$('answer')
+    try{
+      const action=request(p,$('request').value,selection())
+      if(action.kind==='undo'){
+        if(!past.length)throw Error('Nothing to undo.')
+        $('undo').click()
+        answer.textContent='Undid the last design change.'
+      }else if(action.kind==='visit'||action.kind==='roof'){
+        answer.textContent='Opening 3D…'
+        const ok=await scene(v=>{
+          if(action.kind==='visit')return v.guide(action.room.id)
+          roof=action.show
+          v.orbit(!roof)
+        })
+        answer.textContent=ok?(action.room?'Visiting '+action.room.name:roof?'Roof visible.':'Roof hidden.'):
+          'Could not open that view. Check the 3D controls and camera clearance.'
+      }else{
+        if(!commit(action.project,true,action.kind==='add'))throw Error('Change rejected. Review the design constraints.')
+        if(action.kind==='paint'){
+          endAssembly()
+          if(viewer){
+            for(const change of action.changes)viewer.paint(...change)
+            snapshot()
+          }
+        }
+        answer.textContent=action.message
+      }
+    }catch(error){answer.textContent=error.message}
   }
   refresh();draw()
   return clear
