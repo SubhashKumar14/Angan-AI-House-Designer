@@ -54,3 +54,7 @@ $python = Join-Path $qaEnv "Scripts\python.exe"
 For the optional visible run, use installed Chrome with `& $python scripts/browser.py --benchmark`. Keep the same PowerShell session. Save the JSON output alongside the commit, driver version and display refresh rate.
 
 The mobile test uses a fresh 390 × 844 Chromium touch profile. It verifies a saved copy survives broken JSON and a negative opening offset, repeats three walkthroughs and checks canvas removal and price consistency. Heap readings are diagnostic. Compare repeated runs with DevTools before attributing changes to leaks. For collision checks run `node --test view.test.js` and verify the 40 cm body clears doors while windows and jambs block it. On a physical device, drag on the left third to walk and the right side to look. Check an open door and a solid wall from both directions.
+
+## Catalogue regression
+
+Run `node qa/evaluate.js --catalogue` for the opt-in 30-layout pool, local vectors, brief-specific ranking and family order. Standard and expanded modes keep the three and six recipe baselines. All three reuse the same prompts and the same illustrative ₹20,000/m² study rate. Compare outcomes separately from relevance. Rendering and vector download time are outside this benchmark.

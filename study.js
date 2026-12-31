@@ -30,7 +30,7 @@ export async function freeze(){
     pool.sort((a,b)=>key(a).localeCompare(key(b)))
     const embeddings=await semantic(prompt,pool,async()=>({ok:true,json:async()=>table}))
     if(embeddings.size!==pool.length)throw Error('Missing inference for '+id)
-    const valid=rank(requirements,pool,embeddings).accepted.map(a=>key(a.project))
+    const valid=rank(requirements,pool,embeddings,{brief:prompt}).accepted.map(a=>key(a.project))
     const order=score=>[...pool].sort((a,b)=>score(b)-score(a)).map(key)
     const methods={
       keyword:order(p=>keywords(prompt,p)),

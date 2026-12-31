@@ -209,7 +209,7 @@ export function mountUI(root,services){
       <p>Budget ${money(budget)} · Best match per layout family first. Estimates include your edits. Save each home locally to keep changes after leaving.</p>
       <div class="bar catalogue filters"><button id="back">Edit requirements</button>
         <label>Open a layout<select id="browse"><option value="">${shown.length} compatible options</option>${shown.map(({project:x,i})=>`<option value="${i}">${esc(x.name)}</option>`).join('')}</select></label>
-        <label>Sort by<select id="sort"><option value="rank">Recommendation</option><option value="price">Lowest priced total</option><option value="area">Largest footprint</option></select></label><label>Maximum estimate · ₹<input id="max" type="number" min="0" value="${esc(ceiling)}" placeholder="Any amount"></label>
+        <label>Sort by<select id="sort"><option value="rank">Recommendation</option><option value="price">Lowest priced total</option><option value="area">Largest footprint</option></select></label><form id="filterPrice" class="bar"><label>Maximum estimate · ₹<input id="max" type="number" min="0" value="${esc(ceiling)}" placeholder="Any amount"></label><button>Apply limit</button></form>
         <button id="prevSet" ${batch===0?'disabled':''}>← Previous</button>
         <b>${pages?`${batch*6+1}–${Math.min(shown.length,batch*6+6)} of ${shown.length}`:'No matches'}</b>
         <button id="nextSet" ${batch+1>=pages?'disabled':''}>Next →</button>
@@ -232,9 +232,9 @@ export function mountUI(root,services){
     }
     $('prevSet').onclick=()=>{batch--;compare()}
     $('nextSet').onclick=()=>{batch++;compare()}
-    $('max').oninput=e=>{
-      ceiling=e.target.value;batch=0;compare()
-      $('max').focus({preventScroll:true})
+    $('filterPrice').onsubmit=e=>{
+      e.preventDefault()
+      ceiling=$('max').value;batch=0;compare()
       if(!root.querySelector('[data-choice]'))msg('No complete estimates within this limit.')
     }
     $('browse').onchange=e=>{if(e.target.value!=='')openChoice(Number(e.target.value))}

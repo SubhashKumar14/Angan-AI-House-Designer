@@ -19,3 +19,10 @@ Baseline c4b7504b on integration/capstone. B4 owns independent regression. Sever
 The 90 synthetic briefs include 60 eligible, 15 requiring clarification and 15 without compatible plans. The same inputs run in standard and expanded modes. They are not 180 independent requests. No reviewer scores have been collected. The two blinded packets each contain 417 candidates, including incompatible comparators. Keep study.json private. See docs/study.md and qa/README.md for independent scoring and the Windows test procedure.
 
 The optional roofRate property extends existing pricing metadata without changing the project version. Omitted excludes the optional finish, null means unpriced and zero means included. Older clients may ignore the new premium. Recheck exported estimates on this branch.
+
+## Catalogue integration follow-up · 31 December 2026
+
+| ID / severity / owner | Reproduction | Expected | Observed | Resolution and evidence |
+|---|---|---|---|---|
+| 10 High · B2 | Type 4000000 one digit at a time into Maximum estimate on the PR #12 comparison page | ₹40 lakh filter | Input recreation moved the caret to the beginning, producing 0000004 in Chromium | Apply limit or press Enter. B4 browser suite checks 390 and 1600 px typing, no matches and clearing. |
+| 11 Medium · B1 | Compare the study hybrid call and app on a brief with explicit room positions | Same preference cues | Study and evaluation omitted the brief argument | Forwarded the brief. Generated new blinded packets. The study retains its smaller controlled pool. |

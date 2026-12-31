@@ -381,6 +381,20 @@ def phase_two(page):
     page.check("#confirmBrief")
     page.click("#run")
     page.wait_for_selector("[data-choice]")
+    for width in (390, 1600):
+        page.set_viewport_size({"width": width, "height": 900})
+        page.fill("#max", "")
+        page.locator("#max").press_sequentially("4000000", delay=30)
+        assert page.input_value("#max") == "4000000"
+        page.press("#max", "Enter")
+        assert page.input_value("#max") == "4000000"
+        page.fill("#max", "1")
+        page.click("#filterPrice button")
+        assert not page.locator("[data-choice]").count()
+        page.fill("#max", "")
+        page.click("#filterPrice button")
+        page.wait_for_selector("[data-choice]")
+    print("Mobile and desktop budget input, no matches and reset passed")
     for prompt in ["4BHK 8x8 ft 60 lakh", "2BHK apartment with garden 40x60 ft 55 lakh"]:
         review(prompt)
         page.wait_for_function("document.querySelector('#msg').textContent.length > 0")
