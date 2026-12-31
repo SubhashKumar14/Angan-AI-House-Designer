@@ -6,10 +6,13 @@ export function timeline(host,viewer,finish){
     <button data-play>Play</button><button data-prev aria-label="Previous stage">←</button>
     <select aria-label="Assembly stage" data-step>${stages.map((name,i)=>`<option value="${i}">${i} · ${name}</option>`).join('')}</select>
     <button data-next aria-label="Next stage">→</button>
+    <select aria-label="Playback speed" data-speed>
+      <option value=".5">½× speed</option><option value="1" selected>1× speed</option><option value="2">2× speed</option>
+    </select>
     <button data-finish>Finish</button>
     </div><input type="range" min="0" max="6" step=".01" value="0" data-progress aria-label="Construction progress" style="accent-color:#184637;padding:0">`
   const get=name=>host.querySelector('[data-'+name+']')
-  const play=get('play'),slider=get('progress'),step=get('step')
+  const speed=get('speed'), play=get('play'),slider=get('progress'),step=get('step')
   let frame=0, value=0, previous=0
   function pause(){
     cancelAnimationFrame(frame)
@@ -20,7 +23,7 @@ export function timeline(host,viewer,finish){
     value=Math.max(0,Math.min(6,t))
     const stage=Math.ceil(value)
     slider.value=value
-    slider.setAttribute('aria-valuetext',stages[stage])
+    slider.setAttribute('aria-valuetext',stages[stage]+' · '+Math.round(value/6*100)+'%')
     step.value=stage
     get('prev').disabled=value===0
     get('next').disabled=value===6
@@ -30,7 +33,7 @@ export function timeline(host,viewer,finish){
   function advance(now){
     const dt=Math.max(0,Math.min(now-previous,120))
     previous=now
-    render(value+dt/1600)
+    render(value+dt*Number(speed.value)/1600)
     if(value<6)frame=requestAnimationFrame(advance)
   }
   function toggle(){

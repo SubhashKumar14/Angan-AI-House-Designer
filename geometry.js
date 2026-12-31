@@ -1,3 +1,4 @@
+import {recipe,arrange,topology,splitHall,describe} from './catalogue.js'
 // Orthogonal templates. All dimensions refer to centre lines, not finished clearances.
 const mm = n => Math.round(n*1000)/1000
 const rect = (x,z,w,d) => [[x,z],[x+w,z],[x+w,z+d],[x,z+d]].map(p=>p.map(mm))
@@ -63,25 +64,48 @@ function segments(rooms){
     inside:'#f7efe1',outside:'#e7d8c0'}))
 }
 
+const balconyDepth=1.45
+function rearOpening(w){
+  return {id:'o-'+w.id,wallId:w.id,type:'window',open:true,width:mm(length(w)-.4),
+    height:1.9,sill:1.1,offset:length(w)/2}
+}
 const parkingBay={id:'car',type:'parking',x:1.65,z:2.55,width:2.8,depth:5}
 const pathMargin=.28
 const parkingEdge=parkingBay.x+parkingBay.width/2
-function connect(f,front,open,parking){
+function connect(f,front,open,parking,mode){
   // A front-facing hall or foyer is the sole entrance. A second entrance to
   // a side lounge can open directly into a planting bed or a parked car.
   const entryRoom=['foyer','hall','living'].find(type=>
     f.rooms.some(r=>r.type===type&&r.polygon[0][1]===front))
   const byId = id=>f.rooms.find(r=>r.id===id)
   f.walls=segments(f.rooms)
+  const access=new Map()
+  for(const wall of f.walls){
+    const [a,b]=wall.rooms.map(byId)
+    if(!b||a.type==='hall'&&b.type==='hall')continue
+    const room=a.type==='hall'?b:b.type==='hall'?a:null
+    if(room&&!room.privateTo&&(!access.has(room.id)||length(wall)>length(access.get(room.id))))
+      access.set(room.id,wall)
+  }
+  const linked=f.walls.find(w=>w.rooms.includes('utility')&&w.rooms.includes('kitchen')&&length(w)>=1.2)
+  if(linked)access.set('utility',linked)
+  const through=mode!==undefined&&f.walls.find(w=>w.rooms.includes('living')&&w.rooms.includes('kitchen')&&length(w)>=1.5)
+  // Alternate between a second route and a kitchen entered from the lounge.
+  if(through&&mode%2===0)access.set('kitchen',through)
   f.openings=[]
   for(const w of f.walls){
     const [a,b]=w.rooms.map(byId)
+    if(a.type==='balcony'&&!b){
+      if(w.side===2)f.openings.push(rearOpening(w))
+      continue
+    }
     const hall = [a,b].find(r=>r?.type==='hall')
     const other = hall===a?b:a
     const entry = !b && w.a[1]===front && w.side===0 && a.type===entryRoom
-    const door=entry || (b && (a.privateTo===b.id || b.privateTo===a.id || (hall&&!other.privateTo)))
+    const door=entry || (b && (b.type==='balcony' || a.privateTo===b.id || b.privateTo===a.id ||
+      (hall&&other.type==='hall') || access.get(a.id)===w || access.get(b.id)===w || through===w))
     if(!door && (b || length(w)<1.2 || hall)) continue
-    const wide=!!(door && b && hall && (other.type==='living'||(open && other.type==='kitchen')))
+    const wide=!!(through===w&&open || door && b && hall && (other.type==='living'||(open && other.type==='kitchen')))
     const width=wide?Math.min(2,length(w)-.24):door? .94 : Math.min(1.6,length(w)-.48)
     const bath=a.type==='bathroom'
     // Keep the front path beyond the right edge of the 2.8 m parking bay.
@@ -95,7 +119,7 @@ function connect(f,front,open,parking){
 
 // Transverse circulation: two bands of suites flank a full-width gallery.
 // A front vestibule keeps visitors away from the private rooms in variant 5.
-function gallery(r,v,blocks,front,maxW,maxD){
+function gallery(r,v,blocks,front,maxW,maxD,mode){
   const rows=[[],[]]
   const lounge={type:'living',name:'Living',id:'living',span:3.2,min:3.2}
   if(v===5) rows[0].push({type:'foyer',name:'Entry',id:'entry',span:1.5,min:1.5})
@@ -106,9 +130,10 @@ function gallery(r,v,blocks,front,maxW,maxD){
   for(const b of blocks){
     if(b===kitchen)continue
     const i=+(span(0)>span(1))
-    const size={bedroom:2.95,bathroom:1.65,pooja:1.45,office:2.4}[b.type]
+    const size={bedroom:2.95,bathroom:1.65,pooja:1.45,office:2.4,utility:1.65}[b.type]
     rows[i].push({...b,span:size})
   }
+  arrange(rows,mode)
   if(v===5)rows[0].splice(1,0,rows[0].shift())
   if(!rows[1].length)return
   const heights=rows.map(row=>Math.max(...row.map(b=>b.min)))
@@ -146,42 +171,48 @@ function gallery(r,v,blocks,front,maxW,maxD){
   return {f,x,W,D}
 }
 
-function layout(r,variant){
+function layout(r,variant,catalogue=false){
   const {width,depth,bhk,baths,attached,parking,garden,property}=r
   const unit=property==='apartment'
   const front=unit?.1:parking?5.25:garden?2:.9
   const maxW=mm(width-(unit?.2:1.2)),maxD=mm(depth-front-(unit?.1:.7))
-  const side=variant===2, living=side?0:3.1
+  const side=variant%6===2, living=side?0:3.1
   const blocks = Array.from({length:bhk},(_,i)=>({
     type:'bedroom',id:'bed'+(i+1),name:'Bedroom '+(i+1),min:i<attached?4.55:3,bath:i<attached}))
   blocks.push({type:'kitchen',id:'kitchen',name:'Kitchen',min:2.4})
   for(let i=attached;i<baths;i++) blocks.push({type:'bathroom',id:'bath'+(i+1),name:'Bath '+(i+1),min:1.55})
   if(r.pooja) blocks.push({type:'pooja',id:'pooja',name:'Pooja',min:1.4})
   if(r.office) blocks.push({type:'office',id:'office',name:'Study',min:2.4})
+  if(r.utility) blocks.push({type:'utility',id:'utility',name:'Utility',min:1.65})
   if(side) blocks.push({type:'living',id:'living',name:'Living',min:3.6})
-  if(variant>=3){
-    const result=gallery(r,variant,blocks,front,maxW,maxD)
+  const {family,mode}=recipe(variant,blocks)
+  if(family>=3){
+    const result=gallery(r,family,blocks,front,maxW,maxD,mode)
     if(!result)return
     return finish(result)
   }
   // Each suite stays together. Greedy longest-first balances bay depths.
   const bays=[[],[]], sizes=[0,0]
-  for(const block of blocks.sort((a,b)=>b.min-a.min)){
+  if(mode===undefined)blocks.sort((a,b)=>b.min-a.min)
+  for(const block of blocks){
     const j=+(sizes[0]>sizes[1])
     bays[j].push(block)
     sizes[j]+=block.min
   }
-  if(variant===1) bays.reverse().forEach(b=>b.reverse())
+  if(mode!==undefined)arrange(bays,mode)
+  else if(family===1) bays.reverse().forEach(b=>b.reverse())
   else if(side) bays.forEach(b=>b.sort((a,b)=>+(b.type==='living')-+(a.type==='living')))
   const minD=mm(Math.max(...sizes)+living)
-  const target=r.houseWidth??Math.min(maxW,[8.7,9.2,9.55][variant])
+  const target=r.houseWidth??Math.min(maxW,[8.7,9.2,9.55][family])
   const W=Math.floor(target*500+1e-8)/500
-  const D=r.houseDepth??Math.min(maxD,mm(minD+[1,.6,1.4][variant]))
-  if(!Number.isFinite(W+D)||W<7.15||W>maxW||D<minD||D>maxD)return
-  const x=mm((width-W)/2), w=mm((W-1.35)/2), z=mm(front+(variant===0?living:0))
+  const extra=r.balcony?balconyDepth:0
+  const available=mm(maxD-extra)
+  const D=r.houseDepth==null?Math.min(available,mm(minD+[1,.6,1.4][family])):mm(r.houseDepth-extra)
+  if(!Number.isFinite(W+D)||W<7.15||W>maxW||D<minD||D>available)return
+  const x=mm((width-W)/2), w=mm((W-1.35)/2), z=mm(front+(family===0?living:0))
   const f={elevation:0,rooms:[],furniture:[]}
   const add=(type,id,name,polygon,privateTo)=>f.rooms.push({type,id,name,polygon,privateTo})
-  if(!side)add('living','living','Living',rect(x,variant===0?front:front+D-living,W,living))
+  if(!side)add('living','living','Living',rect(x,family===0?front:front+D-living,W,living))
   add('hall','hall','Passage',rect(x+w,z,1.35,D-living))
   bays.forEach((blocks,j)=>{
     let top=z
@@ -200,9 +231,23 @@ function layout(r,variant){
     }
   })
   if(!side) f.furniture.push({id:'sofa',type:'sofa',x:x+.7,z:f.rooms[0].polygon[0][1]+1.55,width:.85,depth:2,height:.8})
-  return finish({f,x,W,D})
+  if(extra)add('balcony','balcony','Covered balcony',rect(x,front+D,W,extra))
+  return finish({f,x,W,D:mm(D+extra)})
   function finish({f,x,W,D}){
-    connect(f,front,r.kitchen==='open',parking)
+    splitHall(f,mode)
+    connect(f,front,r.kitchen==='open',parking,mode)
+    // Insert actual windows in long, otherwise blank entrance walls. Keep
+    // the canopy, door and corners clear in both the SVG and 3D shell.
+    if(catalogue)for(const w of f.walls.filter(w=>w.exterior && w.side===0)){
+      const door=f.openings.find(o=>o.wallId===w.id&&o.type==='door')
+      if(!door)continue
+      const gap=door.width/2+.82
+      for(const [start,end,side] of [[.45,door.offset-gap,'left'],[door.offset+gap,length(w)-.45,'right']]){
+        if(end-start<1.05)continue
+        f.openings.push({id:'light-'+w.id+'-'+side,wallId:w.id,type:'window',open:false,
+          width:mm(Math.min(1.65,end-start)),height:1.25,sill:.9,offset:mm((start+end)/2)})
+      }
+    }
     furnish(f)
     const assets=[]
     if(parking) assets.push({...parkingBay})
@@ -213,23 +258,36 @@ function layout(r,variant){
       if(wall.exterior && assets.some(a=>
         Math.abs(wall.a[0]+door.offset-a.x)+1e-7<(door.width+a.width)/2+pathMargin))return
     }
-    return {schemaVersion:1,id:'home-'+bhk+'-'+variant,name:['Front lounge','Rear retreat','Side salon','Kitchen court','Garden gallery','Private foyer'][variant],
+    return {schemaVersion:1,id:'home-'+bhk+'-'+variant,name:mode!==undefined?describe(f,variant):['Front lounge','Rear retreat','Side salon','Kitchen court','Garden gallery','Private foyer'][variant],
       metadata:{variant,entry:f.relationships.find(edge=>edge.length===1)?.[0]},requirements:{...r},plot:{width,depth,facing:r.facing},
       buildable:{polygon:rect((width-maxW)/2,front,maxW,maxD)},
       features:{property,bhk,baths,attached,kitchen:r.kitchen,parking:!!parking,garden:!!garden,
-        office:!!r.office,pooja:!!r.pooja,balcony:false,floors:1},
-      floors:[f],roof:{...(variant>=3&&!unit?{type:'gable',rise:1.1}:{type:'flat'}),polygon:rect(x,front,W,D)},stairs:[],assets,materials:{},cost:{rate:0,total:0},upgrades:[]}
+        utility:!!r.utility,office:!!r.office,pooja:!!r.pooja,balcony:!!r.balcony,floors:1},
+      floors:[f],roof:{...(family>=3&&!unit?{type:'gable',rise:1.1}:{type:'flat'}),polygon:rect(x,front,W,D)},stairs:[],assets,materials:{},cost:{rate:0,total:0},upgrades:[]}
   }
 }
 
-export function generate(input,{expanded=input?.expanded}={}){
+export function generate(input,{expanded=input?.expanded,catalogue=input?.catalogue}={}){
   const r={property:'house',kitchen:'closed',floors:1,attached:0,...input}
   r.baths??=Math.max(1,r.attached)
   if(![1,2,3,4].includes(r.bhk)||![1,2,3,4,5].includes(r.baths)||
     !Number.isInteger(r.attached)||r.attached<0||r.attached>Math.min(r.bhk,r.baths)||
-    !Number.isFinite(r.width+r.depth)||r.floors!==1||r.balcony||
+    !Number.isFinite(r.width+r.depth)||r.floors!==1||(r.balcony&&(!catalogue||r.property!=='apartment'))||
     !['house','villa','apartment'].includes(r.property)||(r.property==='apartment'&&(r.parking||r.garden)))return []
-  return (expanded?[0,1,2,3,4,5]:[0,1,2]).map(i=>layout(r,i)).filter(p=>p&&!validate(p).length)
+  const plans=[], seen=new Set()
+  const count=catalogue?42:expanded?6:3
+  for(let i=0;i<count&&plans.length<30;i++){
+    if(r.balcony&&i%6!==1)continue
+    const p=layout(r,i,catalogue)
+    if(!p||validate(p).length)continue
+    if(catalogue){
+      const key=topology(p)
+      if(seen.has(key))continue
+      seen.add(key)
+    }
+    plans.push(p)
+  }
+  return plans
 }
 
 export function validate(p){
@@ -247,7 +305,7 @@ export function validate(p){
         JSON.stringify(shape.polygon)===JSON.stringify(rect(a,b,c-a,d-b))
     }
     check([r.width,r.depth].every(n=>Number.isFinite(n)&&n>0&&n<=200)&&r.width===p.plot.width&&
-      r.depth===p.plot.depth&&r.floors===1&&!r.balcony&&[1,2,3,4].includes(r.bhk)&&
+      r.depth===p.plot.depth&&r.floors===1&&(!r.balcony||r.property==='apartment')&&[1,2,3,4].includes(r.bhk)&&
       [1,2,3,4,5].includes(r.baths)&&Number.isInteger(r.attached)&&r.attached>=0&&
       r.attached<=Math.min(r.baths,r.bhk),'Invalid requirements')
     check(['open','closed'].includes(r.kitchen)&&['house','apartment','villa'].includes(r.property)&&
@@ -258,6 +316,7 @@ export function validate(p){
       check(p.features[key]===r[key],'Inconsistent '+key)
     for(const key of ['pooja','office','balcony','parking','garden'])
       check(p.features[key]===!!r[key],'Inconsistent '+key)
+    check((p.features.utility??false)===!!r.utility,'Inconsistent utility')
     for(const key of ['parking','garden'])
       check(p.assets.filter(a=>a.type===key).length===+!!r[key],'Missing or duplicate '+key)
     p.assets.forEach((asset,i)=>{
@@ -271,19 +330,33 @@ export function validate(p){
       check(typeof item.id==="string"&&/^[\w.-]{1,100}$/.test(item.id)&&!seen.has(item.id),'Duplicate or missing ID')
       seen.add(item.id)
     }
-    for(const [type,count] of Object.entries({bedroom:r.bhk,bathroom:r.baths,kitchen:1,living:1,hall:1,pooja:+!!r.pooja,office:+!!r.office}))
+    for(const [type,count] of Object.entries({bedroom:r.bhk,bathroom:r.baths,kitchen:1,living:1,hall:1+Number(f.rooms.some(room=>room.id==='hall2'&&room.type==='hall')),pooja:+!!r.pooja,office:+!!r.office,utility:+!!r.utility,balcony:+!!r.balcony}))
       check(f.rooms.filter(a=>a.type===type).length===count,'Wrong room count: '+type)
     check(f.rooms.filter(a=>a.privateTo).length===r.attached,'Wrong attached count')
     let area=0
     f.rooms.forEach((room,i)=>{
       const [a,b,c,d]=bounds(room)
-      const min={bedroom:2.85,kitchen:2.35,bathroom:1.5,living:2.85,foyer:1.4,hall:1.3,pooja:1.35,office:2.35}[room.type]
+      const min={bedroom:2.85,kitchen:2.35,bathroom:1.5,living:2.85,foyer:1.4,hall:1.3,pooja:1.35,office:2.35,utility:1.6,balcony:1.4}[room.type]
       check(JSON.stringify(rect(a,b,c-a,d-b))===JSON.stringify(room.polygon)&&
         a>=x-.001&&b>=z-.001&&c<=X+.001&&d<=Z+.001&&Math.min(c-a,d-b)>=min,'Invalid room: '+room.id)
       check(!f.rooms.slice(0,i).some(other=>overlap(bounds(other),bounds(room))),'Overlapping rooms')
       area+=(c-a)*(d-b)
     })
     const [A,B,C,D]=bounds(p.roof)
+    if(r.balcony){
+      const balcony=f.rooms.find(room=>room.type==='balcony')
+      const [left,top,right,bottom]=bounds(balcony)
+      const walls=f.walls.filter(w=>w.rooms.includes(balcony.id))
+      const outside=walls.filter(w=>w.exterior)
+      const rear=outside.find(w=>w.a[1]===D&&w.b[1]===D)
+      const apertures=f.openings.filter(o=>outside.some(w=>w.id===o.wallId))
+      const links=f.openings.filter(o=>walls.some(w=>!w.exterior&&w.id===o.wallId&&w.rooms.includes('living')))
+      check(p.roof.type==='flat'&&left===A&&right===C&&bottom===D&&mm(bottom-top)===balconyDepth&&
+        outside.length===3&&walls.length===4&&links.length===1&&links[0].type==='door'&&
+        f.rooms.some(room=>room.id==='living'&&room.type==='living'),'Invalid balcony enclosure or access')
+      check(rear&&apertures.length===1&&Object.entries(rearOpening(rear)).every(([key,value])=>
+        apertures[0][key]===value),'Invalid balcony guard')
+    }
     check(f.rooms.every(room=>{
       const [a,b,c,d]=bounds(room)
       return rectangle(room)&&a>=A&&b>=B&&c<=C&&d<=D
@@ -311,6 +384,8 @@ export function validate(p){
       }
     })
     check(reached.size>=1&&JSON.stringify(links)===JSON.stringify(f.relationships),'Invalid door graph')
+    if(f.rooms.some(room=>room.id==='hall2'))
+      check(edges.some(edge=>edge.includes('hall')&&edge.includes('hall2')),'Disconnected passages')
     const suites=f.rooms.filter(room=>room.privateTo)
     check(new Set(suites.map(s=>s.privateTo)).size===r.attached&&suites.every(s=>
       s.type==='bathroom'&&f.rooms.some(b=>b.id===s.privateTo&&b.type==='bedroom')&&
@@ -326,7 +401,7 @@ export function validate(p){
       const [a,b,c,d]=box(item)
       check([item.width,item.depth,item.x,item.z,item.height].every(Number.isFinite)&&item.height<=3&&item.width>0&&item.depth>0&&item.height>0&&f.rooms.some(room=>{
         const [l,t,h,k]=bounds(room)
-        return a>=l+.09&&b>=t+.09&&c<=h-.09&&d<=k-.09
+        return room.type!=='balcony'&&a>=l+.09&&b>=t+.09&&c<=h-.09&&d<=k-.09
       })&&!f.furniture.slice(0,i).some(v=>overlap(box(v),box(item))),'Invalid furniture: '+item.id)
     })
   } catch {errors.push('Malformed geometry')}
@@ -435,6 +510,7 @@ export function addFurniture(project,roomId,type){
   if(errors.length)return {project,errors}
   const floor=project.floors[0], room=floor.rooms.find(r=>r.id===roomId)
   if(!room)return {project,errors:['Select a room']}
+  if(room.type==='balcony')return {project,errors:['Keep the balcony clear']}
   if(typeof type!=='string'||!Object.hasOwn(sizes,type))return {project,errors:['Unsupported furniture type']}
   if(floor.furniture.length>=200)return {project,errors:['Furniture limit reached']}
   const position=freeSpot(room,sizes[type],floor)

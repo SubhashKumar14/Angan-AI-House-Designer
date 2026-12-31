@@ -143,7 +143,7 @@ def exercise(page):
     page.wait_for_selector("[data-choice]")
     assert "Offline preference rules" in page.inner_text("section")
     # Simulate a pre-clearance snapshot in this disposable browser profile.
-    page.locator(".comparisons article").filter(has_text="Front lounge").locator("[data-choice]").click()
+    page.select_option("#browse",label="Front lounge")
     click("#summary")
     with page.expect_download() as legacy_download:
         click("#export")
@@ -299,7 +299,9 @@ def assembly_and_furniture(page):
     click("[data-next]")
     assert page.input_value("[data-progress]") == "1"
     page.select_option("[data-step]", "4")
-    assert page.get_attribute("[data-progress]", "aria-valuetext") == "Furniture"
+    assert page.get_attribute("[data-progress]", "aria-valuetext") == "Furniture · 67%"
+    page.select_option("[data-speed]", "2")
+    assert page.input_value("[data-speed]") == "2"
     click("[data-prev]")
     assert page.input_value("[data-step]") == "3"
     click("[data-finish]")

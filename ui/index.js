@@ -1,3 +1,4 @@
+import {diversify} from '../catalogue.js'
 import {area,checkSnapshot,price} from '../model.js'
 import './studio.css'
 import { parse,rank,semantic } from '../ai.js'
@@ -10,7 +11,7 @@ const examples=['40x60 ft east-facing plot in Hyderabad. Modern 3BHK house withi
 const key='angan.library.v1'
 export function mountUI(root,services){
   let brief=examples[0],draft,choices=[],p,dispose,preview,library=[],storageError=false
-  let acceptedBrief=''
+  let acceptedBrief='', batch=0, ceiling='', order='rank'
   const versions=new Map()
   function readLibrary(){
     const raw=localStorage.getItem(key)
@@ -131,7 +132,7 @@ export function mountUI(root,services){
       const result=parse(brief)
       // Only prefill an explicit plot location ending at a sentence or field boundary.
       const location=brief.match(/\bplot\s+in\s+([\p{L}\p{M}-]+(?: +[\p{L}\p{M}-]+){0,2})(?=\s*(?:[.,;]|$))/iu)?.[1]||''
-      draft={...result.requirements,location,houseWidth:0,houseDepth:0,rate:22000}
+      draft={...result.requirements,utility:!!result.requirements.utility,location,houseWidth:0,houseDepth:0,rate:22000}
       review([result.method,...result.issues].join(' · '),result.issues.some(issue=>issue.startsWith('Resolve conflicting')))
     }
   }
@@ -142,8 +143,8 @@ export function mountUI(root,services){
     ]
     const used=groups.flatMap(([,keys])=>keys)
     groups.push(['Preferences & amenities',Object.keys(draft).filter(k=>!used.includes(k))])
-    page(`<small>02 / REQUIREMENTS</small><h1>Check the brief</h1><p>${esc(brief)}</p><p>${esc(note)} · Verify all values, including defaults. Accessibility and ventilation require separate review.</p>
-      <form id="req">${conflict?'<label class="check"><input type="checkbox" id="confirmBrief" required> I reviewed the conflicting choices and confirm the values below.</label>':''}${groups.map(([title,keys])=>`<fieldset><legend>${title}</legend><div class="fields">${inputs(Object.fromEntries(keys.filter(k=>Object.hasOwn(draft,k)).map(k=>[k,draft[k]])))}</div></fieldset>`).join('')}<button class="primary" id="run">Compare designs →</button></form>`)
+    page(`<small>02 / REQUIREMENTS</small><h1>Check the brief</h1><p>${esc(brief)}</p><p>${esc(note)} · Verify all values, including defaults. Covered apartment balconies use the full area rate. Accessibility and ventilation require separate review.</p>
+      <form id="req"><datalist id="styles"><option value="modern"><option value="traditional"><option value="kerala"></datalist>${conflict?'<label class="check"><input type="checkbox" id="confirmBrief" required> I reviewed the conflicting choices and confirm the values below.</label>':''}${groups.map(([title,keys])=>`<fieldset><legend>${title}</legend><div class="fields">${inputs(Object.fromEntries(keys.filter(k=>Object.hasOwn(draft,k)).map(k=>[k,draft[k]])))}</div></fieldset>`).join('')}<button class="primary" id="run">Compare designs →</button></form>`)
     $('req').onsubmit=async e=>{
       e.preventDefault()
       draft=read(e.target)
@@ -151,9 +152,14 @@ export function mountUI(root,services){
       if(!r.houseWidth)delete r.houseWidth
       if(!r.houseDepth)delete r.houseDepth
       if(![rate,r.width,r.depth,r.budget].every(n=>n>0)||Math.max(r.width,r.depth)>200)return msg('Enter positive dimensions up to 200 m, a budget and a rate.')
-      if(r.floors!==1||r.balcony||r.property==='apartment'&&(r.parking||r.garden))return msg('Only single-storey plans without balconies are supported. Apartment units exclude private gardens and parking.')
+      if(r.floors!==1)return msg('Only single-storey plans are supported.')
+      if(r.balcony&&r.property!=='apartment')return msg('Covered balconies are available for apartment units only.')
+      if(r.property==='apartment'&&(r.parking||r.garden))return msg('Apartment units exclude private gardens and parking.')
       try{
-        const list=generate(r,{expanded:true}).map(x=>price(x,rate))
+        const list=generate(r,{catalogue:true}).map(x=>{
+          if(['modern','traditional','kerala'].includes(r.style))x.features.style=r.style
+          return price(x,rate)
+        })
         const eligible=rank(r,list)
         const form=e.target
         for(const field of form.elements)field.disabled=true
@@ -165,7 +171,7 @@ export function mountUI(root,services){
         const {accepted,rejected}=rank(r,list,scores,{brief})
         if(!accepted.length)return msg(rejected.length?'No compatible home. '+rejected[0].reasons.join(' · ')+'. Lowest estimate '+money(Math.min(...list.map(x=>x.cost.total)))+'. Review optional rooms or budget.':'No valid plan. Check 1–4 bedrooms, 1–5 baths and attached count. Try automatic home dimensions or a larger plot.')
         if(!replaceOptions())return
-        acceptedBrief=brief;choices=accepted;p=null;preview=null;compare()
+        acceptedBrief=brief;choices=diversify(accepted);batch=0;ceiling='';order='rank';p=null;preview=null;compare()
       }catch(err){if(e.target.isConnected)msg(err.message)}
       finally{for(const field of e.target.elements)field.disabled=false}
     }
@@ -173,7 +179,13 @@ export function mountUI(root,services){
   function compare(){
     const budget=choices[0].project.requirements.budget
     const lowest=Math.min(...choices.filter(c=>!c.project.cost.unpriced.length).map(c=>c.project.cost.total))
-    const cards=choices.map(({project:x,reasons},i)=>{
+    const shown=choices.map((c,i)=>({...c,i})).filter(c=>!ceiling||(!c.project.cost.unpriced.length&&c.project.cost.total<=Number(ceiling)))
+    const priceKey=x=>x.project.cost.unpriced.length?Infinity:x.project.cost.total
+    if(order==='price')shown.sort((a,b)=>priceKey(a)-priceKey(b))
+    if(order==='area')shown.sort((a,b)=>b.project.cost.area-a.project.cost.area)
+    const pages=Math.ceil(shown.length/6)
+    batch=Math.max(0,Math.min(batch,pages-1))
+    const cards=shown.slice(batch*6,batch*6+6).map(({project:x,reasons,i})=>{
       const c=x.cost,delta=c.total-lowest
       const rooms=x.floors[0].rooms
       const living=area(rooms.find(r=>r.type==='living').polygon)
@@ -193,19 +205,19 @@ export function mountUI(root,services){
         <button class="primary" data-choice="${i}">Open studio →</button> ${dirty(x)?'Unsaved edits':p===x?'Current layout':''}</article>`
     })
     page(`<small>03 / COMPARE</small><h1>Choose a layout</h1>
-      <p>${choices[0].reasons.includes('Semantic similarity')?'Pretrained GloVe · local semantic ranking':'Offline preference rules'} · Gable premiums require an explicit quote in Costs. Totals use each layout’s own rates. Compare on equal terms in Costs.</p>
-      <p>Budget ${money(budget)} · Option numbers follow the original ranking. Estimates include your edits. Save each home locally to keep changes after leaving.</p>
-      <div class="bar filters"><button id="back">Edit requirements</button><label>Sort by<select id="sort"><option value="rank">Recommendation</option><option value="price">Lowest priced total</option><option value="area">Largest footprint</option></select></label><label>Maximum estimate · ₹<input id="max" type="number" min="0" placeholder="Any amount"></label></div>
+      <p>${choices[0].reasons.includes('Semantic similarity')?'Pretrained GloVe · local semantic ranking':'Offline preference rules'} · ${choices[0].project.requirements.balcony?'Covered balcony priced at full base rate.':'Gable premiums require an explicit quote in Costs.'} Totals use each layout’s own rates. Compare on equal terms in Costs.</p>
+      <p>Budget ${money(budget)} · Best match per layout family first. Estimates include your edits. Save each home locally to keep changes after leaving.</p>
+      <div class="bar catalogue filters"><button id="back">Edit requirements</button>
+        <label>Open a layout<select id="browse"><option value="">${shown.length} compatible options</option>${shown.map(({project:x,i})=>`<option value="${i}">${esc(x.name)}</option>`).join('')}</select></label>
+        <label>Sort by<select id="sort"><option value="rank">Recommendation</option><option value="price">Lowest priced total</option><option value="area">Largest footprint</option></select></label><label>Maximum estimate · ₹<input id="max" type="number" min="0" value="${esc(ceiling)}" placeholder="Any amount"></label>
+        <button id="prevSet" ${batch===0?'disabled':''}>← Previous</button>
+        <b>${pages?`${batch*6+1}–${Math.min(shown.length,batch*6+6)} of ${shown.length}`:'No matches'}</b>
+        <button id="nextSet" ${batch+1>=pages?'disabled':''}>Next →</button>
+      </div>
       <div class="cards comparisons">${cards.join('')}</div>
       <dialog id="enlarged" aria-label="Floor plan"><form method="dialog"><button>Close</button></form><div></div></dialog>`)
-    const container=root.querySelector('.comparisons')
-    $('sort').onchange=()=>{
-      const score=i=>{
-        const c=choices[i].project.cost
-        return $('sort').value==='price'?(c.unpriced.length?Infinity:c.total):$('sort').value==='area'?-c.area:Number(i)
-      }
-      container.append(...Array.from(container.children).sort((a,b)=>score(a.dataset.index)-score(b.dataset.index)))
-    }
+    $('sort').value=order
+    $('sort').onchange=e=>{order=e.target.value;batch=0;compare()}
     root.querySelectorAll('[data-expand]').forEach(button=>button.onclick=()=>{
       const x=choices[button.dataset.expand].project
       $('enlarged').querySelector('div').innerHTML='<h2>'+esc(x.name)+'</h2>'+plan(x)+schedule(x)
@@ -215,23 +227,24 @@ export function mountUI(root,services){
       brief=acceptedBrief
       const selected=p||choices[0].project
       draft={...selected.requirements,rate:selected.cost.rate}
-      draft.houseWidth??=0;draft.houseDepth??=0
+      draft.utility??=false;draft.houseWidth??=0;draft.houseDepth??=0
       review()
     }
+    $('prevSet').onclick=()=>{batch--;compare()}
+    $('nextSet').onclick=()=>{batch++;compare()}
     $('max').oninput=e=>{
-      const cards=[...root.querySelectorAll('article')]
-      cards.forEach(a=>{
-        const c=choices[a.dataset.index].project.cost
-        a.hidden=Number.isFinite(e.target.valueAsNumber)&&(c.unpriced.length>0||c.total>e.target.valueAsNumber)
-      })
-      msg(cards.every(a=>a.hidden)?'No complete estimates within this limit.':'')
+      ceiling=e.target.value;batch=0;compare()
+      $('max').focus({preventScroll:true})
+      if(!root.querySelector('[data-choice]'))msg('No complete estimates within this limit.')
     }
-    root.querySelectorAll('[data-choice]').forEach(b=>b.onclick=()=>{
-      p=choices[b.dataset.choice].project
+    $('browse').onchange=e=>{if(e.target.value!=='')openChoice(Number(e.target.value))}
+    root.querySelectorAll('[data-choice]').forEach(b=>b.onclick=()=>openChoice(+b.dataset.choice))
+    function openChoice(i){
+      p=choices[i].project
       p.metadata.localId??=crypto.randomUUID()
       if(!originals.has(p))originals.set(p,JSON.stringify(p))
       preview=null;design()
-    })
+    }
   }
   function design(){
     dispose=studio({page,$,msg,p,change:x=>{
@@ -256,7 +269,7 @@ export function mountUI(root,services){
   }
   function summary(){
     const r=p.requirements,f=p.floors[0]
-    const flagNames={parking:'Parking',garden:'Garden',pooja:'Pooja room',office:'Study',balcony:'Balcony',elderly:'Accessibility',ventilation:'Natural ventilation'}
+    const flagNames={utility:'Utility room',parking:'Parking',garden:'Garden',pooja:'Pooja room',office:'Study',balcony:'Balcony',elderly:'Accessibility',ventilation:'Natural ventilation'}
     const requested=Object.entries(flagNames).filter(([k])=>r[k]).map(([,label])=>label)
     const rows=[
       ['Location',r.location||'Unspecified','Property',r.property+' · '+r.floors+' floor'],
@@ -280,7 +293,7 @@ export function mountUI(root,services){
       </div>
       <h2>Requirements</h2>
       <table aria-label="Project requirements"><tbody>${rows.map(([k,v,k2,v2])=>`<tr><th>${k}</th><td>${esc(v)}</td><th>${k2}</th><td>${esc(v2)}</td></tr>`).join('')}</tbody></table>
-      <p><b>Requested features</b> · ${requested.join(', ')||'None selected'}<br><b>Preferred materials</b> · ${esc(r.materials||'Unspecified')}</p>
+      ${r.balcony?'<p>Covered balcony is included at the full base rate.</p>':''}<p><b>Requested features</b> · ${requested.join(', ')||'None selected'}<br><b>Preferred materials</b> · ${esc(r.materials||'Unspecified')}</p>
       <p>Concept only. Confirm site conditions, accessibility, ventilation and all construction details with licensed professionals.</p>
       ${label('ROOMS &amp; COSTS')}
       <h2>Room schedule</h2>

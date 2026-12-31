@@ -162,3 +162,23 @@ test('adjacent crore and lakh amounts are one budget but alternatives conflict',
   }
   assert.ok(parse('40x60 2bhk 1 crore or 25 lakh').issues.some(x=>x.includes('budgets')))
 })
+
+test('optional utility rooms are hard requirements only when requested',()=>{
+  for(const q of ['laundry room','utility area','utility next to kitchen']){
+    const v=parse(q).requirements
+    assert.equal(v.utility,true)
+    assert.ok(rank({...r,utility:true},[p]).rejected[0].reasons.includes('Missing utility'))
+  }
+  for(const q of ['house','no utility room','skip garden and laundry','utility bills','utility not needed'])
+    assert.equal(Object.hasOwn(parse(q).requirements,'utility'),false,q)
+})
+test('style and location differ, explicit exclusions override feature defaults',()=>{
+  assert.equal(parse('villa in Kerala').requirements.style,'')
+  assert.equal(parse('Kerala-style villa').requirements.style,'kerala')
+  const v=parse('no open kitchen, exclude parking, garden not required').requirements
+  assert.deepEqual([v.kitchen,v.parking,v.garden],['closed',false,false])
+  assert.deepEqual(parse('3BHK villa').missing,['plot','budget'])
+  const result=rank({...r,style:'kerala'},[{...p,features:{...r,style:'kerala'}}])
+  assert.ok(result.accepted[0].reasons.includes('Exterior: kerala'))
+  assert.ok(!result.accepted[0].reasons.includes('Unconfirmed style'))
+})

@@ -264,3 +264,132 @@ test('narrow gallery approaches avoid both parking and garden edges',()=>{
       }
     }
 })
+
+test('catalogue retains 20+ distinct functional patterns for each 1–4 BHK on a 40 × 60 ft plot',()=>{
+  for(const bhk of [1,2,3,4]){
+    const r={bhk,width:12.192,depth:18.288}
+    const pool=generate(r,{catalogue:true})
+    assert.ok(pool.length>=20&&pool.length<=30)
+    assert.equal(new Set(pool.map(p=>p.id)).size,pool.length)
+    const patterns=pool.map(p=>{
+      assert.deepEqual(validate(p),[])
+      const f=p.floors[0]
+      const role=id=>f.rooms.find(room=>room.id===id).type
+      const edges=f.walls.filter(w=>!w.exterior).map(w=>w.rooms.map(role).sort().join('-')).sort()
+      const frontage=f.rooms.filter(r=>r.polygon[0][1]===p.roof.polygon[0][1]).map(r=>r.type).sort()
+      const doors=f.relationships.map(pair=>pair.map(role).sort().join('-')).sort()
+      return JSON.stringify([edges,frontage,p.metadata.entry,doors])
+    })
+    assert.equal(new Set(patterns).size,pool.length)
+  }
+})
+
+test('utility room is opt-in, mandatory when requested and compatible with v1 saves',()=>{
+  const plans=generate({...sample,utility:true},{catalogue:true})
+  assert.ok(plans.length>0)
+  for(const p of plans){
+    const f=p.floors[0]
+    assert.equal(f.rooms.filter(r=>r.type==='utility').length,1)
+    assert.ok(f.relationships.some(pair=>pair.includes('utility')))
+    assert.equal(p.features.utility,true)
+    assert.deepEqual(validate(p),[])
+  }
+  const [legacy]=generate(sample)
+  delete legacy.features.utility
+  assert.deepEqual(validate(legacy),[])
+  legacy.requirements.utility=true
+  assert.ok(validate(legacy).length)
+  for(const change of [{balcony:true},{floors:2},{width:4},{depth:3}])
+    assert.deepEqual(generate({...sample,...change},{catalogue:true}),[])
+})
+
+test('sample catalogue admits a 40 cm walkthrough body from the front door to all rooms',async()=>{
+  const {sections,blocked}=await import('./view.js')
+  const pool=generate(sample,{catalogue:true})
+  assert.ok(pool.length>=20)
+  for(const p of pool){
+    const f=p.floors[0]
+    const pieces=f.walls.flatMap(w=>sections(w,f.openings))
+    const entry=pieces.find(s=>s.opening?.type==='door'&&s.z===p.roof.polygon[0][1])
+    const solids=pieces.filter(s=>s.low<1.85&&s.opening?.type!=='door')
+    for(const item of f.furniture)solids.push({x:item.x,z:item.z,w:item.width,d:item.depth,angle:0})
+    const [[l,t],,[r,b]]=p.roof.polygon
+    const reached=new Set(), seen=new Set(), queue=[[0,0]]
+    for(let i=0;i<queue.length;i++){
+      const [dx,dz]=queue[i], key=dx+','+dz
+      if(seen.has(key))continue
+      seen.add(key)
+      const x=entry.x+dx*.2,z=entry.z+dz*.2
+      if(x<l||x>r||z<t||z>b||blocked(solids,x,z))continue
+      for(const room of f.rooms){
+        const [[a,c],,[d,e]]=room.polygon
+        if(x>a+.3&&x<d-.3&&z>c+.3&&z<e-.3)reached.add(room.id)
+      }
+      if(reached.size===f.rooms.length)break
+      queue.push([dx-1,dz],[dx+1,dz],[dx,dz-1],[dx,dz+1])
+    }
+    assert.deepEqual(reached,new Set(f.rooms.map(r=>r.id)),p.name)
+  }
+})
+
+test('split passage and kitchen service routes alter actual door connectivity',()=>{
+  const plans=generate({...sample,utility:true},{catalogue:true})
+  const linked=(p,a,b)=>p.floors[0].relationships.some(ids=>ids.includes(a)&&ids.includes(b))
+  assert.ok(plans.some(p=>linked(p,'hall','hall2')))
+  assert.ok(plans.some(p=>!linked(p,'hall','hall2')))
+  assert.ok(plans.some(p=>linked(p,'utility','kitchen')))
+  assert.ok(plans.some(p=>linked(p,'living','kitchen')))
+})
+
+const unit={property:'apartment',width:12.192,depth:18.288,bhk:2,balcony:true}
+test('covered apartment balconies extend the flat roof and are priced at the full room rate',async()=>{
+  const {estimate}=await import('./cost/index.js')
+  assert.deepEqual(generate(unit,{expanded:true}),[])
+  for(const bhk of [1,2,3,4]){
+    const options=generate({...unit,bhk},{catalogue:true})
+    assert.ok(options.length>0)
+    for(const p of options){
+      const f=p.floors[0]
+      const [[l,t],,[r,b]]=p.roof.polygon
+      const [[x,z],,[u,v]]=f.rooms.find(room=>room.type==='balcony').polygon
+      assert.deepEqual([x,u,v],[l,r,b])
+      assert.ok(Math.abs(v-z-1.45)<1e-8)
+      assert.equal(p.roof.type,'flat')
+      assert.equal(p.metadata.variant%6,1)
+      assert.ok(f.relationships.some(pair=>pair.includes('living')&&pair.includes('balcony')))
+      assert.equal(estimate(p,20000).total,Math.round((r-l)*(b-t)*20000))
+      assert.deepEqual(validate(JSON.parse(JSON.stringify(p))),[])
+    }
+  }
+})
+test('balcony guard, access and clear floor survive edits and import validation',()=>{
+  const [p]=generate(unit,{catalogue:true}), f=p.floors[0]
+  const guard=f.openings.find(o=>o.open&&o.type==='window')
+  assert.equal(guard.sill,1.1)
+  assert.equal(guard.height,1.9)
+  assert.equal(edit(p,{id:guard.id,sill:.2}).project,p)
+  assert.equal(addFurniture(p,'balcony','bed').project,p)
+  const [[x,z]]=f.rooms.find(r=>r.type==='balcony').polygon
+  assert.equal(edit(p,{id:'sofa',x:x+.8,z:z+.7,width:.5,depth:.5}).project,p)
+  for(const mutate of [
+    q=>q.floors[0].openings.find(o=>o.id===guard.id).open=false,
+    q=>q.floors[0].openings=q.floors[0].openings.filter(o=>o.id!==guard.id),
+    q=>q.floors[0].openings.find(o=>o.type==='door'&&o.wallId.includes('balcony')).type='window',
+    q=>q.roof={...q.roof,type:'gable',rise:1.1},
+    q=>q.features.property=q.requirements.property='house'
+  ]){
+    const copy=structuredClone(p)
+    mutate(copy)
+    assert.ok(validate(copy).length)
+  }
+})
+
+test('diverse shortlists retain every ranked plan and keep the highest match first',async()=>{
+  const {diversify}=await import('./catalogue.js')
+  const ranked=generate(sample,{catalogue:true}).reverse().map(project=>({project}))
+  const result=diversify(ranked)
+  assert.equal(result[0],ranked[0])
+  assert.equal(new Set(result.slice(0,6).map(c=>c.project.metadata.variant%6)).size,6)
+  assert.equal(result.length,ranked.length)
+  assert.deepEqual(new Set(result),new Set(ranked))
+})
