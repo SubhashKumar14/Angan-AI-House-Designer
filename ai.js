@@ -1,6 +1,7 @@
 // Bare plots use feet. All dimensions leaving this module are metres.
 const numbers = {one:1,two:2,three:3,four:4,five:5,six:6,single:1,double:2}
 const words = {
+  utility:'utility room|utility area|utility space|laundry room|laundry area|laundry|utility(?! bills?\\b)',
   parking:'parking|carport|garage', garden:'garden|lawn', pooja:'pooja|puja|prayer room',
   elderly:'elderly|senior citizens?|aging parents|wheelchair', balcony:'balcony|balconies',
   office:'office|study room|work from home|wfh', ventilation:'ventilation|airy|cross breeze'
@@ -18,6 +19,7 @@ export function parse(input) {
         }
         return (+feet + Number(inches)/12)+'ft'
       })
+    .replace(/\b(?:traditional kerala|kerala traditional) (?:style|architecture|design)/g,'kerala style')
     .replace(/(?<=[a-z])-(?=[a-z])/g,' ')
     .replace(/\b(one|two|three|four|five|six|single|double)\b/g, w=>numbers[w])
     // Combine adjacent crore and lakh components before checking competing budgets.
@@ -59,15 +61,16 @@ export function parse(input) {
     width,depth,budget,bhk,baths,attached,floors,
     property:read('property types',/\b(house|villa|apartment|flat(?!\s+roof))\b/g,'house',m=>m[1]==='flat'?'apartment':m[1]),
     facing:diagonal?'':read('directions',/\b(north|south|east|west)\b/g,'east'),
-    kitchen:read('kitchen types',/\b(open|closed|separate|enclosed)(?: plan)? kitchen/g,'closed',m=>m[1]==='open'?'open':'closed'),
-    style:read('styles',/\b(modern|traditional|contemporary|minimalist|colonial|rustic)\b/g,''),
+    kitchen:read('kitchen types',/\b(?:(no|not|without|avoid)(?: an?)? )?(open|closed|separate|enclosed)(?: plan)? kitchen/g,
+      'closed',m=>(m[2]==='open')!==Boolean(m[1])?'open':'closed'),
+    style:read('styles',/\b(kerala(?= (?:style|architecture|design|inspired|traditional))|modern|traditional|contemporary|minimalist|colonial|rustic)\b/g,''),
     materials:[...text.matchAll(/\b(brick|wood|timber|marble|granite|concrete|stone|steel)\b/g)].map(m=>m[0]).join(', ')
   }
   // Extend negation over coordinated amenities, but stop at a new clause.
   const mentions=new Map()
   const feature=new RegExp('\\b(?:'+Object.values(words).join('|')+')\\b','g')
   const modifier='(?:(?:a|an|any|small|private|car|covered|natural|home)\\s+)*'
-  const negate=new RegExp('\\b(?:no|without|neither|do not need|don[’\']t (?:want|need))\\s+'+modifier+'$')
+  const negate=new RegExp('\\b(?:no|without|neither|avoid|skip|exclude|omit|remove|do not (?:need|want|include)|don[’\']t (?:want|need|include))\\s+'+modifier+'$')
   const join=new RegExp('^\\s*(?:room\\s*)?,?\\s*(?:and|or|nor|&)\\s*'+modifier+'$')
   let end=0,negative=false
   for (const match of text.matchAll(feature)) {
@@ -75,11 +78,19 @@ export function parse(input) {
     negative=negate.test(gap) || (negative && join.test(gap))
     end=match.index+match[0].length
     const key=Object.keys(words).find(k=>new RegExp('^(?:'+words[k]+')$').test(match[0]))
+    if(/^\s+(?:is )?(?:not (?:required|needed|wanted)|unnecessary)\b/.test(text.slice(end))) negative=true
     if(mentions.has(key) && mentions.get(key)===negative) issues.push('Resolve conflicting '+key+'.')
     mentions.set(key,!negative)
   }
-  for(const key of Object.keys(words)) requirements[key]=mentions.get(key)??false
-  return {requirements,issues,method:'Offline rules'}
+  for(const key of Object.keys(words)){
+    if(key==='utility' && !mentions.get(key)) continue
+    requirements[key]=mentions.get(key)??false
+  }
+  const missing=[]
+  if(!(width>0 && depth>0)) missing.push('plot')
+  if(!budget) missing.push('budget')
+  if(!bhk) missing.push('bhk')
+  return {requirements,issues,missing,method:'Offline rules'}
 }
 
 // Precondition: geometry.validate already passed. Constraints always precede scoring.
@@ -93,7 +104,7 @@ function conflicts(r,p) {
   if (p.floors?.length!==r.floors || r.floors!==1) reasons.push('Floor count mismatch')
   for (const key of ['property','bhk','kitchen']) if (!r[key] || f[key]!==r[key]) reasons.push('Different '+key)
   for (const key of ['baths','attached']) if (!(Number.isInteger(r[key]) && (f[key]??0)>=r[key])) reasons.push('Check '+key+' count')
-  for (const key of ['parking','garden','pooja','office','balcony']) if (r[key] && !f[key]) reasons.push('Missing '+key)
+  for (const key of ['parking','garden','pooja','office','balcony','utility']) if (r[key] && !f[key]) reasons.push('Missing '+key)
   return reasons
 }
 
@@ -114,10 +125,10 @@ function designPreferences(brief) {
     if(m[3]) cues.roof.add(m[3]==='flat'?'flat':'gable')
     else cues.living.add((m[1]||m[2])==='front'?'front':'rear')
   }
-  const room='(kitchen|living(?: room| area)?|lounge|office|bedrooms?|bath(?:rooms?)?|toilet)'
+  const room='(kitchen|living(?: room| area)?|lounge|office|utility(?: room)?|laundry|bedrooms?|bath(?:rooms?)?|toilet)'
   const relation='(away from|far from|next to|near|adjacent to|beside|close to)'
   const pairs=new RegExp('\\b'+room+' (not )?'+relation+' (?:the |a |an )?'+room+'\\b','g')
-  const type=name=>name.replace(/^(living.*|lounge)$/,'living').replace(/^(bath.*|toilet)$/,'bathroom').replace(/s$/,'')
+  const type=name=>name.replace(/^(utility.*|laundry)$/,'utility').replace(/^(living.*|lounge)$/,'living').replace(/^(bath.*|toilet)$/,'bathroom').replace(/s$/,'')
   for(const m of text.matchAll(pairs)){
     if(/\b(?:no|not|without|avoid)(?: a| the)? $/.test(text.slice(0,m.index))) continue
     const pair=[type(m[1]),type(m[4])].sort()
@@ -135,7 +146,7 @@ function livingPosition(rooms) {
   const living=rooms.find(room=>room.type==='living')
   if(!living) return 'unknown'
   const bounds=room=>room.polygon.map(point=>point[1])
-  const depths=rooms.flatMap(bounds)
+  const depths=rooms.filter(r=>r.type!=='balcony').flatMap(bounds)
   const near=Math.abs(Math.min(...bounds(living))-Math.min(...depths))<.01
   const far=Math.abs(Math.max(...bounds(living))-Math.max(...depths))<.01
   return near && far?'full depth':near?'front':far?'rear':'interior'
@@ -197,6 +208,8 @@ export function rank(r,projects,similarities=new Map(),{brief=""}={}) {
     reasons.push(semantic?'Semantic similarity':'Offline preference rules',
       '₹'+Math.round(r.budget-project.cost.total).toLocaleString('en-IN')+' remaining',
       Math.round(100*coverage)+'% room coverage', ...matches.map(key=>'Matches '+key))
+    if(r.utility && f.utility) reasons.push('Includes a utility room')
+    if(matches.includes('style')) reasons.push('Exterior: '+f.style)
     if (air) reasons.push('Ventilation preference matched')
     for (const key of [...wants,'ventilation']) if (r[key] && f[key]!==r[key]) reasons.push('Unconfirmed '+key)
     accepted.push({project,score,reasons})
@@ -214,7 +227,7 @@ function describe(project) {
   for (const key of ['parking','garden','balcony','office','pooja']) if (f[key]) tags.push(key)
   if (living) {
     const bounds=room=>room.polygon.map(point=>point[1])
-    const depths=rooms.flatMap(bounds)
+    const depths=rooms.filter(r=>r.type!=='balcony').flatMap(bounds)
     const near=Math.abs(Math.min(...bounds(living))-Math.min(...depths))<.01
     const far=Math.abs(Math.max(...bounds(living))-Math.max(...depths))<.01
     // Context for retrieval, not an acoustic or privacy guarantee.
